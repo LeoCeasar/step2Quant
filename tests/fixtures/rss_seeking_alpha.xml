@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>Seeking Alpha</title>
+  <link>https://seekingalpha.com</link>
+  <description>Latest</description>
+  <item>
+    <title>Why I'm Bullish on TSLA</title>
+    <link>https://seekingalpha.com/article/4691234</link>
+    <guid isPermaLink="false">sa-4691234</guid>
+    <pubDate>Mon, 01 Jun 2026 14:30:00 +0000</pubDate>
+    <dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">John Doe</dc:creator>
+    <category>Long Ideas</category>
+  </item>
+  <item>
+    <title>Macro Outlook for Q3</title>
+    <link>https://seekingalpha.com/article/4691235</link>
+    <guid isPermaLink="false">sa-4691235</guid>
+    <pubDate>Mon, 01 Jun 2026 13:00:00 +0000</pubDate>
+    <dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">Jane Smith</dc:creator>
+  </item>
+</channel>
+</rss>

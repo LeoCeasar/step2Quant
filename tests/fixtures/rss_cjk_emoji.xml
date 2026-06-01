@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>多语言 🌏</title><link>http://cjk.com</link><description>测试</description>
+  <item>
+    <title>中文标题 with emoji 🚀📈</title>
+    <link>https://cjk.com/p/1</link>
+    <guid isPermaLink="false">cjk-1</guid>
+    <pubDate>Mon, 01 Jun 2026 10:00:00 +0000</pubDate>
+  </item>
+</channel>
+</rss>

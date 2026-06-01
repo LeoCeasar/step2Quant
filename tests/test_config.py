@@ -1,4 +1,3 @@
-from pathlib import Path
 from step2quant.core.config import load_settings
 
 
@@ -33,3 +32,22 @@ fetch:
     assert s.email.password == "pass_from_env"
     assert s.db_url == "postgresql+psycopg://x/y"
     assert s.fetch.min_delay == 3.0
+
+
+def test_load_settings_handles_empty_yaml(tmp_path):
+    """Empty YAML file should not crash; uses all defaults."""
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("")
+    s = load_settings(settings_file)
+    assert s.collector.enabled is True       # default
+    assert s.notifier.max_per_digest == 200  # default
+    assert s.email is None
+
+
+def test_load_settings_rejects_non_mapping_root(tmp_path):
+    """YAML with a list/scalar at root should raise ValueError."""
+    import pytest
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("- just a list\n- of items")
+    with pytest.raises(ValueError, match="mapping at root"):
+        load_settings(settings_file)

@@ -57,6 +57,9 @@ class Settings(BaseSettings):
 
 def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
     raw = yaml.safe_load(yaml_path.read_text()) if yaml_path.exists() else {}
+    raw = raw or {}  # guard against empty/null YAML
+    if not isinstance(raw, dict):
+        raise ValueError(f"Expected mapping at root of {yaml_path}, got {type(raw).__name__}")
     settings = Settings(**raw)
     if settings.email is not None:
         settings.email.username = settings.smtp_user

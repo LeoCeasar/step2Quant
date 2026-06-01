@@ -1,11 +1,21 @@
 .codegraph/
+
+# Python
 __pycache__/
 *.py[cod]
 .venv/
 venv/
-config/secrets.env
-*.log
-.DS_Store
 .pytest_cache/
 .coverage
 htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# secrets
+config/secrets.env
+
+# logs
+*.log
+
+# OS
+.DS_Store

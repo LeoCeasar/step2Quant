@@ -1,0 +1,26 @@
+# config/settings.yaml
+collector:
+  enabled: true
+  max_per_source_per_run: 30
+  global_concurrency: 4
+
+notifier:
+  enabled: true
+  max_per_digest: 200
+  empty_digest_policy: skip
+  failure_digest_policy: include
+  group_by: source
+  alert_threshold: 3
+
+email:
+  host: localhost            # mailpit by default; override in env for prod
+  port: 1025
+  from_addr: step2quant-bot@local
+  to_addr: rrong0816@gmail.com
+  subject_template: "step2Quant Daily — {date} · {count} new"
+
+fetch:
+  min_delay: 3.0
+  max_delay: 15.0
+  request_timeout: 30.0
+  retry_attempts: 3

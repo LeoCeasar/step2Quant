@@ -1,0 +1,11 @@
+.codegraph/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+config/secrets.env
+*.log
+.DS_Store
+.pytest_cache/
+.coverage
+htmlcov/

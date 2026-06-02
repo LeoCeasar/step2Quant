@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import click
 import structlog
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
@@ -14,8 +15,9 @@ from step2quant.adapters import (
     PlaywrightHtmlAdapter,
     RssAdapter,
     SsrnAdapter,
+    build_adapter,
 )
-from step2quant.adapters.base import RawArticle, SourceAdapter, SourceState
+from step2quant.adapters.base import NeedsBrowser, RawArticle, SourceAdapter, SourceState
 from step2quant.core.db import session_scope
 from step2quant.core.models import Article, Source
 from step2quant.core.source_loader import load_sources_from_yaml
@@ -144,3 +146,135 @@ def dispatch_fetch_for_source(
     state.etag = result.etag or state.etag
     state.last_modified = result.last_modified or state.last_modified
     return adapter.parse(result.body)
+
+
+def run_collector(engine: Engine, sources_yaml: Path | None = None) -> None:
+    """Top-level entry: iterate all enabled sources, dispatch, persist."""
+    if sources_yaml is not None:
+        sync_sources_from_yaml(engine, sources_yaml)
+
+    settings = _safe_settings()
+    http = FetchClient(
+        min_delay=settings.fetch.min_delay,
+        max_delay=settings.fetch.max_delay,
+        timeout=settings.fetch.request_timeout,
+        retry_attempts=settings.fetch.retry_attempts,
+    )
+    browser = BrowserFetcher()
+    try:
+        with session_scope(engine) as s:
+            enabled = (
+                s.query(Source)
+                 .filter(Source.enabled.is_(True))
+                 .order_by(Source.slug)
+                 .all()
+            )
+            sources_to_run = [
+                (src.id, src.slug, src.adapter, src.prefers_browser,
+                 SourceState(etag=src.etag, last_modified=src.last_modified,
+                             last_run_at=src.last_run_at))
+                for src in enabled
+            ]
+        param_map = _load_params_from_yaml() if _has_yaml() else {}
+
+        for sid, slug, adapter_name, prefers_browser, state in sources_to_run:
+            params = param_map.get(slug, {})
+            adapter = build_adapter(adapter_name, **params)
+            _collect_with_browser_upgrade(engine, sid, http, browser, adapter,
+                                          state, prefers_browser)
+    finally:
+        http.close()
+        browser.close()
+
+
+def _collect_with_browser_upgrade(engine, source_id, http, browser, adapter, state,
+                                  prefers_browser):
+    try:
+        items = list(dispatch_fetch_for_source(http, browser, adapter, state,
+                                               prefers_browser=prefers_browser))
+        _persist(engine, source_id, items, state)
+    except NeedsBrowser:
+        log.info("source.upgrading_to_browser", source_id=str(source_id))
+        with session_scope(engine) as s:
+            src = s.get(Source, source_id)
+            src.prefers_browser = True
+        items = list(dispatch_fetch_for_source(http, browser, adapter, state,
+                                               prefers_browser=True))
+        _persist(engine, source_id, items, state)
+    except Exception as exc:
+        with session_scope(engine) as s:
+            src = s.get(Source, source_id)
+            src.consecutive_failures = (src.consecutive_failures or 0) + 1
+            src.last_run_at = datetime.now(UTC)
+            src.last_error = f"{type(exc).__name__}: {exc}"[:1000]
+            if src.consecutive_failures >= AUTO_DISABLE_THRESHOLD:
+                src.enabled = False
+        log.warning("source.failed", source_id=str(source_id), error=str(exc))
+
+
+def _persist(engine, source_id, items, state):
+    new_count = 0
+    with session_scope(engine) as s:
+        for item in items:
+            try:
+                with s.begin_nested():
+                    s.add(Article(
+                        source_id=source_id,
+                        external_id=item.external_id, url=item.url, title=item.title,
+                        published_at=item.published_at, raw_meta=item.raw_meta,
+                    ))
+                new_count += 1
+            except IntegrityError:
+                pass
+        src = s.get(Source, source_id)
+        src.last_run_at = datetime.now(UTC)
+        src.last_success_at = datetime.now(UTC)
+        src.consecutive_failures = 0
+        src.last_error = None
+        if state.etag:
+            src.etag = state.etag
+        if state.last_modified:
+            src.last_modified = state.last_modified
+    log.info("source.persisted", source_id=str(source_id), new=new_count)
+
+
+def _safe_settings():
+    try:
+        from step2quant.core.config import load_settings
+        return load_settings()
+    except Exception:
+        from step2quant.core.config import FetchSettings, Settings
+        return Settings(fetch=FetchSettings(min_delay=0, max_delay=0))
+
+
+def _has_yaml() -> bool:
+    return Path("config/sources.yaml").exists()
+
+
+def _load_params_from_yaml() -> dict:
+    if not _has_yaml():
+        return {}
+    out = {}
+    for d in load_sources_from_yaml(Path("config/sources.yaml")):
+        params = dict(d.params or {})
+        if d.url and "url" not in params:
+            params["url"] = d.url
+        out[d.slug] = params
+    return out
+
+
+@click.command()
+@click.option("--sources", type=click.Path(exists=True, path_type=Path),
+              default=Path("config/sources.yaml"))
+@click.option("--db-url", envvar="STEP2QUANT_DB_URL",
+              default="postgresql+psycopg://step2quant:step2quant_dev@localhost:5432/step2quant")
+def main(sources: Path, db_url: str) -> None:
+    from step2quant.core.logging import configure_logging
+    configure_logging()
+    from step2quant.core.db import create_engine_from_url
+    engine = create_engine_from_url(db_url)
+    run_collector(engine, sources_yaml=sources)
+
+
+if __name__ == "__main__":
+    main()

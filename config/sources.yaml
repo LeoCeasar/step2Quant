@@ -1,5 +1,11 @@
 # config/sources.yaml — seed list from "交易理念的来源" (Table 2-1)
 
+- slug: hbs_working_knowledge
+  name: 商学院金融学教授的网站 (HBS Working Knowledge)
+  adapter: rss
+  url: https://hbswk.hbs.edu/rss/Pages/default.aspx
+  enabled: true
+
 - slug: ssrn_fin_planning
   name: SSRN Financial Planning Network
   adapter: ssrn
@@ -86,7 +92,7 @@
     title_selector: "h2 a"
     link_selector: "h2 a@href"
     date_selector: "time@datetime"
-  enabled: false        # validate selectors before enabling
+  enabled: true         # Cloudflare 403 likely → will auto-upgrade to browser, then auto-disable
 
 - slug: elite_trader_forum
   name: Elite Trader 论坛
@@ -97,17 +103,17 @@
     title_selector: "a.thread-title--gtm"
     link_selector: "a.thread-title--gtm@href"
     wait_for: ".structItem--thread"
-  enabled: false        # validate before enabling
+  enabled: true
 
 - slug: wealth_lab
   name: 财富实验室
   adapter: html_list
-  url: https://www.wealth-lab.com/
+  url: https://www.wealth-lab.com/blog
   params:
-    item_selector: "article"
-    title_selector: "h2 a"
-    link_selector: "h2 a@href"
-  enabled: false        # validate before enabling
+    item_selector: "div.box div.title"
+    title_selector: "a"
+    link_selector: "a@href"
+  enabled: true
 
 - slug: sfo_mag
   name: 股票、期货和期权杂志 (SFO Mag)
@@ -117,4 +123,4 @@
     item_selector: "article"
     title_selector: "h2 a"
     link_selector: "h2 a@href"
-  enabled: false        # validate before enabling
+  enabled: true         # WARNING: sfomag.com SSL cert expired; will fail until they renew

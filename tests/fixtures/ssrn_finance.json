@@ -1,0 +1,20 @@
+{
+  "papers": [
+    {
+      "abstract_id": 4123456,
+      "title": "On the Cross-Section of Returns",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4123456",
+      "publication_date": "2026-05-30T00:00:00Z",
+      "authors": [{"first_name": "Eugene", "last_name": "Fama"}],
+      "abstract": "We study..."
+    },
+    {
+      "abstract_id": 4123457,
+      "title": "Liquidity and Asset Prices",
+      "url": "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4123457",
+      "publication_date": "2026-05-29T00:00:00Z",
+      "authors": [{"first_name": "Yakov", "last_name": "Amihud"}]
+    }
+  ],
+  "total": 2
+}

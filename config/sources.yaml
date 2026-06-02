@@ -1,0 +1,120 @@
+# config/sources.yaml — seed list from "交易理念的来源" (Table 2-1)
+
+- slug: ssrn_fin_planning
+  name: SSRN Financial Planning Network
+  adapter: ssrn
+  params: { network_id: 203, max_per_run: 30 }
+  enabled: true
+
+- slug: nber_working_papers
+  name: NBER Working Papers
+  adapter: rss
+  url: https://www.nber.org/papers.rss
+  enabled: true
+
+- slug: yahoo_finance_top
+  name: Yahoo Finance Top Stories
+  adapter: rss
+  url: https://finance.yahoo.com/news/rssindex
+  enabled: true
+
+- slug: seeking_alpha_editors_picks
+  name: Seeking Alpha Editors' Picks
+  adapter: rss
+  url: https://seekingalpha.com/feed.xml
+  enabled: true
+
+- slug: thestreet_markets
+  name: TheStreet Markets
+  adapter: rss
+  url: https://www.thestreet.com/.rss/full/
+  enabled: true
+
+- slug: kirk_report
+  name: 科克报告
+  adapter: html_list
+  url: https://www.thekirkreport.com/
+  params:
+    item_selector: "article"
+    title_selector: "h2.entry-title a"
+    link_selector: "h2.entry-title a@href"
+    date_selector: "time@datetime"
+  enabled: true
+
+- slug: aleablog
+  name: 阿列亚的博客
+  adapter: rss
+  url: https://aleablog.com/feed/
+  enabled: true
+
+- slug: abnormal_returns
+  name: Abnormal Returns
+  adapter: rss
+  url: https://abnormalreturns.com/feed/
+  enabled: true
+
+- slug: brett_steenbarger
+  name: Brett Steenbarger 交易心理学
+  adapter: rss
+  url: https://traderfeed.blogspot.com/feeds/posts/default
+  enabled: true
+
+- slug: epcha_blog
+  name: epcha blogspot
+  adapter: rss
+  url: https://epchan.blogspot.com/feeds/posts/default
+  enabled: true
+
+- slug: nytimes_business
+  name: NYTimes Business (Mark Hulbert column area)
+  adapter: rss
+  url: https://rss.nytimes.com/services/xml/rss/nyt/Business.xml
+  enabled: true
+
+- slug: economist_finance
+  name: Economist Finance & Economics (Buttonwood column area)
+  adapter: rss
+  url: https://www.economist.com/finance-and-economics/rss.xml
+  enabled: true
+
+- slug: tradingmarkets
+  name: TradingMarkets
+  adapter: html_list
+  url: https://www.tradingmarkets.com/
+  params:
+    item_selector: "article"
+    title_selector: "h2 a"
+    link_selector: "h2 a@href"
+    date_selector: "time@datetime"
+  enabled: false        # validate selectors before enabling
+
+- slug: elite_trader_forum
+  name: Elite Trader 论坛
+  adapter: playwright_html
+  url: https://www.elitetrader.com/et/forums/
+  params:
+    item_selector: ".structItem--thread"
+    title_selector: "a.thread-title--gtm"
+    link_selector: "a.thread-title--gtm@href"
+    wait_for: ".structItem--thread"
+  enabled: false        # validate before enabling
+
+- slug: wealth_lab
+  name: 财富实验室
+  adapter: html_list
+  url: https://www.wealth-lab.com/
+  params:
+    item_selector: "article"
+    title_selector: "h2 a"
+    link_selector: "h2 a@href"
+  enabled: false        # validate before enabling
+
+- slug: sfo_mag
+  name: 股票、期货和期权杂志 (SFO Mag)
+  adapter: html_list
+  url: https://www.sfomag.com/
+  params:
+    item_selector: "article"
+    title_selector: "h2 a"
+    link_selector: "h2 a@href"
+  enabled: false        # validate before enabling

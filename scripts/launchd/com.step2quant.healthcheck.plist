@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.step2quant.healthcheck</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/leoceasar/Documents/projects/step2Quant/.venv/bin/pytest</string>
+        <string>-m</string>
+        <string>health</string>
+        <string>tests/health/</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/leoceasar/Documents/projects/step2Quant</string>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key><integer>0</integer>
+        <key>Hour</key><integer>9</integer>
+        <key>Minute</key><integer>0</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/Users/leoceasar/Library/Logs/step2quant/healthcheck.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/leoceasar/Library/Logs/step2quant/healthcheck.err.log</string>
+</dict>
+</plist>

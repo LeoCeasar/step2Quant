@@ -15,7 +15,7 @@
 - slug: nber_working_papers
   name: NBER Working Papers
   adapter: rss
-  url: https://www.nber.org/papers.rss
+  url: https://www.nber.org/rss/new.xml
   enabled: true
 
 - slug: yahoo_finance_top

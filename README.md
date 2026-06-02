@@ -1,0 +1,88 @@
+# step2Quant
+
+Personal pipeline turning trading ideas → executable strategies. **Module 1** (this codebase) collects daily trading-idea sources into Postgres and emails a digest. Future modules (AI analysis, strategy extraction, backtest, report) integrate via the same `articles` table.
+
+## Quick start
+
+```bash
+# 1. Clone + install
+git clone <repo> step2Quant && cd step2Quant
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv sync
+uv run playwright install chromium
+
+# 2. Start dev services (Postgres + mailpit)
+docker compose -f scripts/dev/docker-compose.yml up -d
+
+# 3. Secrets
+cp config/secrets.env.example config/secrets.env
+# Edit config/secrets.env to add your real SMTP/Postgres credentials.
+# Note: the seed file uses port 5433 (default Docker mapping may conflict on 5432).
+
+# 4. Apply DB migrations
+export STEP2QUANT_DB_URL='postgresql+psycopg://step2quant:step2quant_dev@localhost:5433/step2quant'
+uv run alembic upgrade head
+
+# 5. First run
+uv run python -m step2quant.pipeline.collector --sources config/sources.yaml
+uv run python -m step2quant.pipeline.notifier
+# → open http://localhost:8025 to view the captured email
+```
+
+## Production install (macOS launchd)
+
+```bash
+./scripts/launchd/install.sh
+```
+
+Schedules:
+- `com.step2quant.collector` daily 06:00
+- `com.step2quant.notifier` daily 06:15
+- `com.step2quant.healthcheck` Sunday 09:00
+
+Logs land in `~/Library/Logs/step2quant/`.
+
+## Gmail / production SMTP
+
+1. Enable 2FA on the sending Gmail account.
+2. Create an app password: <https://myaccount.google.com/apppasswords>
+3. Set in `config/secrets.env`:
+   ```
+   STEP2QUANT_SMTP_HOST=smtp.gmail.com
+   STEP2QUANT_SMTP_PORT=587
+   STEP2QUANT_SMTP_USER=<your-bot-gmail>
+   STEP2QUANT_SMTP_PASS=<the 16-char app password>
+   STEP2QUANT_SMTP_FROM=<your-bot-gmail>
+   STEP2QUANT_SMTP_TO=<your inbox>
+   ```
+4. Override `config/settings.yaml` `email.host` / `port` accordingly.
+
+## Adding a new source
+
+Add an entry to `config/sources.yaml`:
+
+```yaml
+- slug: my_new_source
+  name: My New Source
+  adapter: rss
+  url: https://example.com/feed.xml
+  enabled: true
+```
+
+Available adapters: `rss`, `html_list`, `ssrn`, `playwright_html`. See `src/step2quant/adapters/` for params each accepts.
+
+Next run picks it up automatically (collector calls `sync_sources_from_yaml`).
+
+## Tests
+
+```bash
+uv run pytest                       # unit + integration
+uv run pytest -m health             # weekly source liveness check
+uv run pytest -m e2e                # end-to-end (needs running mailpit + Postgres)
+```
+
+## Architecture
+
+See `docs/superpowers/specs/2026-06-01-subscription-module-design.md` for the full design.
+
+Three-stage event-driven pipeline. `articles` table is the central ledger; each downstream module owns one nullable column (`digest_sent_at` here, `ai_processed_at` for Module 2, etc.). Downstream modules consume the same table via their own state columns — see `src/step2quant/future/README.md`.

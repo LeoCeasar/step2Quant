@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from pytest_postgresql import factories
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -8,9 +9,6 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.fixture
 def fixtures_dir() -> Path:
     return FIXTURES
-
-
-from pytest_postgresql import factories
 
 postgresql_proc = factories.postgresql_proc(
     port=None,

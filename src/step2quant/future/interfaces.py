@@ -8,12 +8,16 @@ implement these Protocols. Grep this file to discover all reserved hook points.
 See ../future/README.md for the integration model.
 """
 from __future__ import annotations
+
 from typing import Protocol
 from uuid import UUID
 
 
 class AiResult(Protocol):
-    """Module 2 output — consumed by Module 3 and persisted in articles.raw_meta or strategies.spec."""
+    """
+    Module 2 output — consumed by Module 3 and persisted in articles.raw_meta or
+    strategies.spec.
+    """
     summary: str
     topics: list[str]
     sentiment: float

@@ -1,0 +1,12 @@
+step2Quant Daily — {{ run_date }}
+{{ total }} new · {{ source_count }} sources{% if failures %} · {{ failures|length }} failed{% endif %}
+
+{% for group in groups %}## {{ group.source.name }} ({{ group.items|length }})
+{% for a in group.items %}  - {{ a.title }}
+    {{ a.url }}{% if a.published_at %}
+    {{ a.published_at.strftime("%Y-%m-%d %H:%M UTC") }}{% endif %}
+{% endfor %}
+{% endfor %}{% if failures %}
+Source failures:
+{% for f in failures %}  - {{ f.source }}: {{ f.error_short }}
+{% endfor %}{% endif %}

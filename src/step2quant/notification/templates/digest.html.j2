@@ -1,0 +1,38 @@
+<!doctype html>
+<html><head><meta charset="utf-8"></head>
+<body style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a;background:#fafafa;margin:0;padding:24px;">
+<table width="640" cellpadding="0" cellspacing="0" border="0" align="center" style="background:#fff;border:1px solid #e5e5e5;border-radius:8px;">
+  <tr><td style="padding:24px;">
+    <h1 style="font-size:20px;margin:0 0 4px;">step2Quant Daily — {{ run_date }}</h1>
+    <p style="color:#666;font-size:13px;margin:0 0 24px;">
+      {{ total }} new · {{ source_count }} sources{% if failures %} · {{ failures|length }} failed{% endif %}
+    </p>
+
+    {% for group in groups %}
+      <h2 style="font-size:15px;border-bottom:1px solid #ddd;padding:8px 0;margin:0 0 4px;">
+        {{ group.source.name }}
+        <span style="color:#999;font-weight:normal;font-size:12px;">({{ group.items|length }})</span>
+      </h2>
+      <ul style="padding:0;list-style:none;margin:0 0 16px;">
+        {% for a in group.items %}
+        <li style="padding:6px 0;border-bottom:1px solid #f0f0f0;">
+          <a href="{{ a.url }}" style="color:#0a66c2;text-decoration:none;font-size:14px;">{{ a.title }}</a>
+          {% if a.published_at %}
+          <span style="color:#999;font-size:12px;display:block;margin-top:2px;">
+            {{ a.published_at.strftime("%Y-%m-%d %H:%M UTC") }}
+          </span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+
+    {% if failures %}
+    <div style="background:#fff8e1;border-left:3px solid #f59e0b;padding:8px 12px;margin-top:16px;font-size:12px;color:#92400e;">
+      <strong>Source failures:</strong>
+      {% for f in failures %}{{ f.source }} ({{ f.error_short }}){% if not loop.last %}; {% endif %}{% endfor %}
+    </div>
+    {% endif %}
+  </td></tr>
+</table>
+</body></html>

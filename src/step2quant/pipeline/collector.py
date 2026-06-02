@@ -71,3 +71,37 @@ def collect_one_source(
         src.last_error = None
     log.info("source.fetched", source_id=str(source_id), new=new_count)
     return new_count
+
+
+AUTO_DISABLE_THRESHOLD = 7
+
+
+def collect_one_source_safe(
+    engine: Engine,
+    source_id: uuid.UUID,
+    adapter: SourceAdapter,
+    state: SourceState | None = None,
+) -> int:
+    """Wrap collect_one_source with structured failure tracking. Never raises."""
+    try:
+        return collect_one_source(engine, source_id, adapter, state)
+    except Exception as exc:
+        with session_scope(engine) as s:
+            src = s.get(Source, source_id)
+            if src is not None:
+                src.consecutive_failures = (src.consecutive_failures or 0) + 1
+                src.last_run_at = datetime.now(UTC)
+                src.last_error = f"{type(exc).__name__}: {exc}"[:1000]
+                if src.consecutive_failures >= AUTO_DISABLE_THRESHOLD:
+                    src.enabled = False
+                    log.warning(
+                        "source.auto_disabled",
+                        source_id=str(source_id),
+                        consecutive_failures=src.consecutive_failures,
+                    )
+        log.warning(
+            "source.failed",
+            source_id=str(source_id),
+            error=f"{type(exc).__name__}: {exc}",
+        )
+        return 0

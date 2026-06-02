@@ -169,8 +169,9 @@ def run_collector(engine: Engine, sources_yaml: Path | None = None) -> None:
         max_delay=settings.fetch.max_delay,
         timeout=settings.fetch.request_timeout,
         retry_attempts=settings.fetch.retry_attempts,
+        proxy=settings.fetch.https_proxy or None,
     )
-    browser = BrowserFetcher()
+    browser = BrowserFetcher(proxy=settings.fetch.https_proxy or None)
     try:
         with session_scope(engine) as s:
             enabled = (
@@ -288,13 +289,16 @@ def _load_params_from_yaml() -> dict:
 @click.command()
 @click.option("--sources", type=click.Path(exists=True, path_type=Path),
               default=Path("config/sources.yaml"))
-@click.option("--db-url", envvar="STEP2QUANT_DB_URL",
-              default="postgresql+psycopg://step2quant:step2quant_dev@localhost:5432/step2quant")
-def main(sources: Path, db_url: str) -> None:
+@click.option("--db-url", envvar="STEP2QUANT_DB_URL", default=None,
+              help="Postgres URL. If unset, falls back to settings.db_url "
+                   "(which reads STEP2QUANT_DB_URL from config/secrets.env).")
+def main(sources: Path, db_url: str | None) -> None:
+    from step2quant.core.config import load_settings
     from step2quant.core.logging import configure_logging
     configure_logging()
     from step2quant.core.db import create_engine_from_url
-    engine = create_engine_from_url(db_url)
+    resolved_db_url = db_url or load_settings().db_url
+    engine = create_engine_from_url(resolved_db_url)
     run_collector(engine, sources_yaml=sources)
 
 

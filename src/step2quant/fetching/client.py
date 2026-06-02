@@ -75,17 +75,23 @@ class FetchClient:
         max_delay: float = 15.0,
         timeout: float = 30.0,
         retry_attempts: int = 3,
+        proxy: str | None = None,
         transport: httpx.BaseTransport | None = None,
     ):
         self.min_delay = min_delay
         self.max_delay = max_delay
         self.retry_attempts = retry_attempts
-        self._client = httpx.Client(
+        client_kwargs: dict = dict(
             timeout=timeout,
             follow_redirects=True,
             http2=True,
             transport=transport,
         )
+        # Proxy supersedes transport in real runs; tests pass transport and skip proxy.
+        # Use STEP2QUANT_HTTPS_PROXY to bypass GFW for blogspot.com / aleablog.com etc.
+        if proxy and transport is None:
+            client_kwargs["proxy"] = proxy
+        self._client = httpx.Client(**client_kwargs)
 
     def get(self, url: str, state: SourceState | None = None) -> FetchResult:
         retryer = retry(

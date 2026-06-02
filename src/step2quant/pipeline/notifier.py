@@ -128,17 +128,22 @@ def run_notifier(
 @click.option(
     "--db-url",
     envvar="STEP2QUANT_DB_URL",
-    default="postgresql+psycopg://step2quant:step2quant_dev@localhost:5432/step2quant",
+    default=None,
+    help="Postgres URL. If unset, falls back to settings.db_url "
+         "(which reads STEP2QUANT_DB_URL from config/secrets.env).",
 )
-def main(db_url: str) -> None:
+def main(db_url: str | None) -> None:
     from step2quant.core.config import load_settings
     from step2quant.core.db import create_engine_from_url
     from step2quant.core.logging import configure_logging
 
     configure_logging()
     settings = load_settings()
+    resolved_db_url = db_url or settings.db_url
     if settings.email is None:
-        raise click.ClickException("config/settings.yaml must define [email]")
+        raise click.ClickException(
+            "Email config missing — set STEP2QUANT_SMTP_HOST/FROM/TO in config/secrets.env"
+        )
     cfg = EmailConfig(
         host=settings.email.host,
         port=settings.email.port,
@@ -147,7 +152,7 @@ def main(db_url: str) -> None:
         from_addr=settings.email.from_addr,
         to_addr=settings.email.to_addr,
     )
-    engine = create_engine_from_url(db_url)
+    engine = create_engine_from_url(resolved_db_url)
     run_notifier(
         engine,
         email_config=cfg,

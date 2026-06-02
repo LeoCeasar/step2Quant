@@ -92,6 +92,27 @@ def test_etag_sent_when_state_has_etag():
     assert captured["user_agent"] in UA_POOL
 
 
+def test_proxy_passed_to_httpx_when_no_transport():
+    """When proxy is given and transport is None, httpx.Client should get proxy=."""
+    from unittest.mock import patch as mock_patch
+    with mock_patch("step2quant.fetching.client.httpx.Client") as client_cls:
+        FetchClient(min_delay=0, max_delay=0, proxy="http://127.0.0.1:7890")
+        kwargs = client_cls.call_args.kwargs
+        assert kwargs.get("proxy") == "http://127.0.0.1:7890"
+
+
+def test_proxy_not_passed_when_transport_given():
+    """Tests pass transport=MockTransport(...) — proxy must be silently ignored
+    so tests can still exercise client logic with mock responses."""
+    from unittest.mock import patch as mock_patch
+    transport = httpx.MockTransport(lambda r: httpx.Response(200))
+    with mock_patch("step2quant.fetching.client.httpx.Client") as client_cls:
+        FetchClient(min_delay=0, max_delay=0,
+                    proxy="http://127.0.0.1:7890", transport=transport)
+        kwargs = client_cls.call_args.kwargs
+        assert "proxy" not in kwargs
+
+
 def test_retries_on_transport_error_then_succeeds():
     n = {"called": 0}
 

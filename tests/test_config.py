@@ -101,6 +101,17 @@ def test_load_settings_handles_empty_yaml(tmp_path):
     assert s.email is None                    # no SMTP_* env vars set
 
 
+def test_load_settings_propagates_https_proxy_to_fetch(tmp_path, monkeypatch):
+    """STEP2QUANT_HTTPS_PROXY env should appear in settings.fetch.https_proxy
+    so collector can pass it to FetchClient."""
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("collector:\n  enabled: true\n")
+    monkeypatch.setenv("STEP2QUANT_HTTPS_PROXY", "http://127.0.0.1:7890")
+    s = load_settings(settings_file)
+    assert s.https_proxy == "http://127.0.0.1:7890"
+    assert s.fetch.https_proxy == "http://127.0.0.1:7890"
+
+
 def test_load_settings_rejects_non_mapping_root(tmp_path):
     """YAML with a list/scalar at root should raise ValueError."""
     import pytest

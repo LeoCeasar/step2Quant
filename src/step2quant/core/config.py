@@ -36,6 +36,7 @@ class FetchSettings(BaseModel):
     max_delay: float = 15.0
     request_timeout: float = 30.0
     retry_attempts: int = 3
+    https_proxy: str = ""        # populated from env (STEP2QUANT_HTTPS_PROXY)
 
 
 class Settings(BaseSettings):
@@ -57,6 +58,9 @@ class Settings(BaseSettings):
     smtp_to: str = ""
     smtp_subject_template: str = "step2Quant Daily — {date} · {count} new"
 
+    # Proxy for outbound HTTP/HTTPS fetches (e.g. http://127.0.0.1:7890 for Clash)
+    https_proxy: str = ""
+
     collector: CollectorSettings = CollectorSettings()
     notifier: NotifierSettings = NotifierSettings()
     fetch: FetchSettings = FetchSettings()
@@ -72,6 +76,10 @@ def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
     # Yaml is not allowed to declare an email section anymore — strip it defensively.
     raw.pop("email", None)
     settings = Settings(**raw)
+    # Propagate top-level https_proxy env into fetch.https_proxy so callers can
+    # read it from a single place.
+    if settings.https_proxy and not settings.fetch.https_proxy:
+        settings.fetch.https_proxy = settings.https_proxy
     # Build EmailSettings from env only when the minimum required fields are present.
     if settings.smtp_host and settings.smtp_from and settings.smtp_to:
         settings.email = EmailSettings(

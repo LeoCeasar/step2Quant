@@ -10,18 +10,22 @@ from .client import UA_POOL
 class BrowserFetcher:
     """Lazy Playwright singleton. Construction is cheap; chromium starts on first get()."""
 
-    def __init__(self) -> None:
+    def __init__(self, proxy: str | None = None) -> None:
         self._p: Playwright | None = None
         self._browser: Browser | None = None
+        self._proxy = proxy
 
     def _ensure_started(self) -> None:
         if self._browser is not None:
             return
         self._p = sync_playwright().start()
-        self._browser = self._p.chromium.launch(
+        launch_kwargs: dict = dict(
             headless=True,
             args=["--disable-blink-features=AutomationControlled"],
         )
+        if self._proxy:
+            launch_kwargs["proxy"] = {"server": self._proxy}
+        self._browser = self._p.chromium.launch(**launch_kwargs)
 
     def get(self, url: str, wait_for: str | None = None, timeout_ms: int = 45000) -> str:
         self._ensure_started()

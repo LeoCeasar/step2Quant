@@ -33,6 +33,37 @@ def test_send_skips_login_when_no_credentials():
         smtp.login.assert_not_called()
 
 
+def test_send_port_465_uses_smtp_ssl():
+    """Port 465 must use smtplib.SMTP_SSL, not SMTP+STARTTLS (Tencent Enterprise / QQ / 163)."""
+    cfg = EmailConfig(host="smtp.exmail.qq.com", port=465, username="u@x", password="p",
+                      from_addr="u@x", to_addr="me@x")
+    with patch("step2quant.notification.email.smtplib.SMTP_SSL") as ssl_cls, \
+         patch("step2quant.notification.email.smtplib.SMTP") as plain_cls:
+        s = MagicMock()
+        ssl_cls.return_value.__enter__.return_value = s
+        EmailSender(cfg).send(subject="S", html="<p>h</p>", text="t")
+        ssl_cls.assert_called_once()
+        plain_cls.assert_not_called()             # must NOT use plain SMTP for 465
+        s.starttls.assert_not_called()            # SSL-on-connect skips STARTTLS upgrade
+        s.login.assert_called_once_with("u@x", "p")
+        s.send_message.assert_called_once()
+
+
+def test_send_port_587_uses_smtp_with_starttls():
+    """Port 587 keeps the existing STARTTLS path."""
+    cfg = EmailConfig(host="smtp.gmail.com", port=587, username="u", password="p",
+                      from_addr="u@x", to_addr="me@x")
+    with patch("step2quant.notification.email.smtplib.SMTP") as plain_cls, \
+         patch("step2quant.notification.email.smtplib.SMTP_SSL") as ssl_cls:
+        s = MagicMock()
+        plain_cls.return_value.__enter__.return_value = s
+        EmailSender(cfg).send(subject="S", html="h", text="t")
+        plain_cls.assert_called_once()
+        ssl_cls.assert_not_called()
+        s.starttls.assert_called_once()
+        s.login.assert_called_once_with("u", "p")
+
+
 def test_send_retries_on_smtp_error():
     import smtplib
 

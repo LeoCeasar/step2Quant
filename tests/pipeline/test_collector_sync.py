@@ -1,5 +1,5 @@
-from step2quant.core.models import Base, Source
 from step2quant.core.db import create_engine_from_url, session_scope
+from step2quant.core.models import Base, Source
 from step2quant.pipeline.collector import sync_sources_from_yaml
 
 

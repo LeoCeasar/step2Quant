@@ -43,10 +43,19 @@ class EmailSender:
         msg.set_content(text)
         msg.add_alternative(html, subtype="html")
 
+        ctx = ssl.create_default_context()
+        if self.cfg.port == 465:
+            # SSL-on-connect (Tencent Enterprise / QQ / 163 typical)
+            with smtplib.SMTP_SSL(self.cfg.host, self.cfg.port, timeout=30, context=ctx) as s:
+                if self.cfg.username and self.cfg.password:
+                    s.login(self.cfg.username, self.cfg.password)
+                s.send_message(msg)
+            return
+
         with smtplib.SMTP(self.cfg.host, self.cfg.port, timeout=30) as s:
             if self.cfg.use_starttls and self.cfg.port != 25:
                 with contextlib.suppress(smtplib.SMTPNotSupportedError):
-                    s.starttls(context=ssl.create_default_context())
+                    s.starttls(context=ctx)
             if self.cfg.username and self.cfg.password:
                 s.login(self.cfg.username, self.cfg.password)
             s.send_message(msg)

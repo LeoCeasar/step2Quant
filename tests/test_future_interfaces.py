@@ -1,7 +1,12 @@
-from step2quant.future.interfaces import (
-    ArticleProcessor, AiResult, StrategyEmitter, Backtester, Reporter,
-)
 import uuid
+
+from step2quant.future.interfaces import (
+    AiResult,
+    ArticleProcessor,
+    Backtester,
+    Reporter,
+    StrategyEmitter,
+)
 
 
 def test_dummy_satisfies_article_processor():

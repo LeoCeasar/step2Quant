@@ -21,13 +21,14 @@ class NotifierSettings(BaseModel):
 
 
 class EmailSettings(BaseModel):
+    """Runtime DTO. Always built from env (STEP2QUANT_SMTP_*), never from yaml."""
     host: str
     port: int = 587
     from_addr: str
     to_addr: str
     subject_template: str = "step2Quant Daily — {date} · {count} new"
-    username: str = ""                          # populated from env
-    password: str = ""                          # populated from env
+    username: str = ""
+    password: str = ""
 
 
 class FetchSettings(BaseModel):
@@ -46,13 +47,21 @@ class Settings(BaseSettings):
     )
 
     db_url: str = "postgresql+psycopg://step2quant:step2quant_dev@localhost:5432/step2quant"
+
+    # All email fields come from env (config/secrets.env). Yaml has no email section.
+    smtp_host: str = ""
+    smtp_port: int = 587
     smtp_user: str = ""
     smtp_pass: str = ""
+    smtp_from: str = ""
+    smtp_to: str = ""
+    smtp_subject_template: str = "step2Quant Daily — {date} · {count} new"
 
     collector: CollectorSettings = CollectorSettings()
     notifier: NotifierSettings = NotifierSettings()
-    email: EmailSettings | None = None
     fetch: FetchSettings = FetchSettings()
+
+    email: EmailSettings | None = None        # populated by load_settings from smtp_* fields
 
 
 def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
@@ -60,8 +69,18 @@ def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
     raw = raw or {}  # guard against empty/null YAML
     if not isinstance(raw, dict):
         raise ValueError(f"Expected mapping at root of {yaml_path}, got {type(raw).__name__}")
+    # Yaml is not allowed to declare an email section anymore — strip it defensively.
+    raw.pop("email", None)
     settings = Settings(**raw)
-    if settings.email is not None:
-        settings.email.username = settings.smtp_user
-        settings.email.password = settings.smtp_pass
+    # Build EmailSettings from env only when the minimum required fields are present.
+    if settings.smtp_host and settings.smtp_from and settings.smtp_to:
+        settings.email = EmailSettings(
+            host=settings.smtp_host,
+            port=settings.smtp_port,
+            from_addr=settings.smtp_from,
+            to_addr=settings.smtp_to,
+            subject_template=settings.smtp_subject_template,
+            username=settings.smtp_user,
+            password=settings.smtp_pass,
+        )
     return settings

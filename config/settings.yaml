@@ -12,12 +12,8 @@ notifier:
   group_by: source
   alert_threshold: 3
 
-email:
-  host: localhost            # mailpit by default; override in env for prod
-  port: 1025
-  from_addr: step2quant-bot@local
-  to_addr: rrong0816@gmail.com
-  subject_template: "step2Quant Daily — {date} · {count} new"
+# Email config lives entirely in config/secrets.env (STEP2QUANT_SMTP_*).
+# Do NOT add an `email:` section here — load_settings will strip it.
 
 fetch:
   min_delay: 3.0

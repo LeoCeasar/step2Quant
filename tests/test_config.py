@@ -1,7 +1,22 @@
+import pytest
+
 from step2quant.core.config import load_settings
 
 
-def test_load_settings_merges_yaml_and_env(tmp_path, monkeypatch):
+@pytest.fixture(autouse=True)
+def _isolate_from_project_secrets(tmp_path, monkeypatch):
+    """Run every test in tmp_path so Pydantic Settings can't pick up the real
+    config/secrets.env from the project root. Tests set their own env explicitly."""
+    monkeypatch.chdir(tmp_path)
+    for key in ("STEP2QUANT_DB_URL", "STEP2QUANT_SMTP_HOST", "STEP2QUANT_SMTP_PORT",
+                "STEP2QUANT_SMTP_USER", "STEP2QUANT_SMTP_PASS",
+                "STEP2QUANT_SMTP_FROM", "STEP2QUANT_SMTP_TO",
+                "STEP2QUANT_SMTP_SUBJECT_TEMPLATE"):
+        monkeypatch.delenv(key, raising=False)
+
+
+def test_load_settings_builds_email_from_env(tmp_path, monkeypatch):
+    """All email fields come from env, not yaml."""
     settings_file = tmp_path / "settings.yaml"
     settings_file.write_text("""
 collector:
@@ -11,27 +26,69 @@ notifier:
   enabled: true
   max_per_digest: 200
   empty_digest_policy: skip
-email:
-  host: smtp.example.com
-  port: 587
-  from_addr: bot@example.com
-  to_addr: me@example.com
 fetch:
   min_delay: 3.0
   max_delay: 15.0
 """)
+    monkeypatch.setenv("STEP2QUANT_DB_URL", "postgresql+psycopg://x/y")
+    monkeypatch.setenv("STEP2QUANT_SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("STEP2QUANT_SMTP_PORT", "465")
     monkeypatch.setenv("STEP2QUANT_SMTP_USER", "user_from_env")
     monkeypatch.setenv("STEP2QUANT_SMTP_PASS", "pass_from_env")
-    monkeypatch.setenv("STEP2QUANT_DB_URL", "postgresql+psycopg://x/y")
+    monkeypatch.setenv("STEP2QUANT_SMTP_FROM", "bot@example.com")
+    monkeypatch.setenv("STEP2QUANT_SMTP_TO", "me@example.com")
+    monkeypatch.setenv("STEP2QUANT_SMTP_SUBJECT_TEMPLATE", "Custom — {date} · {count}")
 
     s = load_settings(settings_file)
     assert s.collector.enabled is True
     assert s.notifier.max_per_digest == 200
-    assert s.email.host == "smtp.example.com"
-    assert s.email.username == "user_from_env"     # from env
-    assert s.email.password == "pass_from_env"
     assert s.db_url == "postgresql+psycopg://x/y"
     assert s.fetch.min_delay == 3.0
+
+    assert s.email is not None
+    assert s.email.host == "smtp.example.com"
+    assert s.email.port == 465
+    assert s.email.username == "user_from_env"
+    assert s.email.password == "pass_from_env"
+    assert s.email.from_addr == "bot@example.com"
+    assert s.email.to_addr == "me@example.com"
+    assert s.email.subject_template == "Custom — {date} · {count}"
+
+
+def test_load_settings_email_is_none_when_required_env_missing(tmp_path, monkeypatch):
+    """If SMTP_HOST/FROM/TO not all set, email stays None and load doesn't crash."""
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("collector:\n  enabled: true\n")
+    # Only DB_URL provided; no SMTP_*
+    monkeypatch.setenv("STEP2QUANT_DB_URL", "postgresql+psycopg://x/y")
+    monkeypatch.delenv("STEP2QUANT_SMTP_HOST", raising=False)
+    monkeypatch.delenv("STEP2QUANT_SMTP_FROM", raising=False)
+    monkeypatch.delenv("STEP2QUANT_SMTP_TO", raising=False)
+
+    s = load_settings(settings_file)
+    assert s.email is None
+
+
+def test_load_settings_strips_email_section_from_yaml(tmp_path, monkeypatch):
+    """Even if user mistakenly puts email: in yaml, it must be ignored."""
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("""
+email:
+  host: should-be-ignored.example
+  port: 9999
+  from_addr: ignored@example
+  to_addr: ignored@example
+collector:
+  enabled: true
+""")
+    monkeypatch.setenv("STEP2QUANT_SMTP_HOST", "real.smtp.example.com")
+    monkeypatch.setenv("STEP2QUANT_SMTP_FROM", "real@example.com")
+    monkeypatch.setenv("STEP2QUANT_SMTP_TO", "you@example.com")
+
+    s = load_settings(settings_file)
+    assert s.email is not None
+    assert s.email.host == "real.smtp.example.com"   # from env, NOT yaml
+    assert s.email.port == 587                         # default since SMTP_PORT not set
 
 
 def test_load_settings_handles_empty_yaml(tmp_path):
@@ -41,7 +98,7 @@ def test_load_settings_handles_empty_yaml(tmp_path):
     s = load_settings(settings_file)
     assert s.collector.enabled is True       # default
     assert s.notifier.max_per_digest == 200  # default
-    assert s.email is None
+    assert s.email is None                    # no SMTP_* env vars set
 
 
 def test_load_settings_rejects_non_mapping_root(tmp_path):

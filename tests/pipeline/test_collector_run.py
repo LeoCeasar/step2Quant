@@ -63,3 +63,59 @@ def test_run_auto_upgrades_on_needs_browser(postgresql):
         src = s.get(Source, sid)
         assert src.prefers_browser is True
         assert s.query(Article).count() == 1
+
+
+def test_browser_retry_failure_is_isolated_per_source(postgresql):
+    """If the NeedsBrowser retry itself throws (Playwright crash, AttributeError,
+    parse error), the failure must be recorded on that source and the run loop
+    must continue to the next source — not propagate and kill the whole run."""
+    engine, _ = _engine(postgresql)
+    with session_scope(engine) as s:
+        s.add(Source(slug="cf_broken", name="CF Broken",
+                     adapter="html_list", enabled=True))
+        s.add(Source(slug="healthy", name="Healthy",
+                     adapter="rss", enabled=True))
+
+    visited = []
+    def fake_dispatch(http, browser, adapter, state, *, prefers_browser):
+        slug_url = getattr(adapter, "url", "")
+        visited.append((slug_url, prefers_browser))
+        if "broken" in slug_url and not prefers_browser:
+            raise NeedsBrowser()
+        if "broken" in slug_url and prefers_browser:
+            raise AttributeError("'X' object has no attribute 'url'")
+        return [RawArticle(external_id="ok", url="u", title="t")]
+
+    def fake_build_adapter(name, **params):
+        m = MagicMock()
+        # Distinguish the two sources by URL
+        m.url = "https://cf-broken/" if "broken" in str(params) else "https://healthy/"
+        return m
+
+    # Patch build_adapter to return distinct mocks per source slug
+    call_n = {"n": 0}
+    urls = ["https://cf-broken/", "https://healthy/"]
+    def stateful_build_adapter(name, **params):
+        m = MagicMock()
+        m.url = urls[call_n["n"]]
+        call_n["n"] += 1
+        return m
+
+    with patch(
+        "step2quant.pipeline.collector.dispatch_fetch_for_source",
+        side_effect=fake_dispatch,
+    ), patch("step2quant.pipeline.collector.FetchClient"), patch(
+        "step2quant.pipeline.collector.BrowserFetcher"
+    ), patch("step2quant.pipeline.collector.build_adapter",
+             side_effect=stateful_build_adapter):
+        run_collector(engine, sources_yaml=None)
+
+    with session_scope(engine) as s:
+        broken = s.query(Source).filter_by(slug="cf_broken").one()
+        healthy = s.query(Source).filter_by(slug="healthy").one()
+        # Broken source: failure recorded; run continued
+        assert broken.consecutive_failures == 1
+        assert broken.last_error is not None and "AttributeError" in broken.last_error
+        # Healthy source: succeeded, even though it came after the broken one
+        assert healthy.consecutive_failures == 0
+        assert s.query(Article).count() == 1

@@ -117,6 +117,15 @@ def collect_one_source_safe(
         return 0
 
 
+def _adapter_target_url(adapter) -> str:
+    """The URL each adapter wants to fetch — SSRN uses build_url(), others use .url."""
+    if isinstance(adapter, SsrnAdapter):
+        return adapter.build_url()
+    if isinstance(adapter, RssAdapter | HtmlListAdapter):
+        return adapter.url
+    raise TypeError(f"unsupported adapter type: {type(adapter).__name__}")
+
+
 def dispatch_fetch_for_source(
     http: FetchClient,
     browser: BrowserFetcher,
@@ -127,18 +136,19 @@ def dispatch_fetch_for_source(
 ) -> Iterable[RawArticle]:
     """Choose fetcher based on adapter type and prefers_browser flag,
     then hand body to adapter.parse(). When 304, returns empty iter.
+
+    SsrnAdapter is excluded from the browser path because it is a JSON API —
+    fetching JSON via a headless browser returns HTML-wrapped content that
+    won't parse, and SSRN's URL accessor is build_url() not .url.
     """
-    if isinstance(adapter, PlaywrightHtmlAdapter) or prefers_browser:
+    use_browser = isinstance(adapter, PlaywrightHtmlAdapter) or (
+        prefers_browser and not isinstance(adapter, SsrnAdapter)
+    )
+    if use_browser:
         html = browser.get(adapter.url, wait_for=getattr(adapter, "wait_for", None))
         return adapter.parse(html.encode("utf-8"))
 
-    if isinstance(adapter, SsrnAdapter):
-        url = adapter.build_url()
-    elif isinstance(adapter, RssAdapter | HtmlListAdapter):
-        url = adapter.url
-    else:
-        raise TypeError(f"unsupported adapter type: {type(adapter).__name__}")
-
+    url = _adapter_target_url(adapter)
     result: FetchResult = http.get(url, state=state)
     if result.status == "not_modified":
         return iter([])
@@ -187,29 +197,41 @@ def run_collector(engine: Engine, sources_yaml: Path | None = None) -> None:
         browser.close()
 
 
+def _record_source_failure(engine, source_id, exc):
+    with session_scope(engine) as s:
+        src = s.get(Source, source_id)
+        src.consecutive_failures = (src.consecutive_failures or 0) + 1
+        src.last_run_at = datetime.now(UTC)
+        src.last_error = f"{type(exc).__name__}: {exc}"[:1000]
+        if src.consecutive_failures >= AUTO_DISABLE_THRESHOLD:
+            src.enabled = False
+    log.warning("source.failed", source_id=str(source_id), error=str(exc))
+
+
 def _collect_with_browser_upgrade(engine, source_id, http, browser, adapter, state,
                                   prefers_browser):
     try:
         items = list(dispatch_fetch_for_source(http, browser, adapter, state,
                                                prefers_browser=prefers_browser))
         _persist(engine, source_id, items, state)
+        return
     except NeedsBrowser:
-        log.info("source.upgrading_to_browser", source_id=str(source_id))
-        with session_scope(engine) as s:
-            src = s.get(Source, source_id)
-            src.prefers_browser = True
+        pass  # fall through to browser retry below
+    except Exception as exc:
+        _record_source_failure(engine, source_id, exc)
+        return
+
+    # Browser upgrade path
+    log.info("source.upgrading_to_browser", source_id=str(source_id))
+    with session_scope(engine) as s:
+        src = s.get(Source, source_id)
+        src.prefers_browser = True
+    try:
         items = list(dispatch_fetch_for_source(http, browser, adapter, state,
                                                prefers_browser=True))
         _persist(engine, source_id, items, state)
     except Exception as exc:
-        with session_scope(engine) as s:
-            src = s.get(Source, source_id)
-            src.consecutive_failures = (src.consecutive_failures or 0) + 1
-            src.last_run_at = datetime.now(UTC)
-            src.last_error = f"{type(exc).__name__}: {exc}"[:1000]
-            if src.consecutive_failures >= AUTO_DISABLE_THRESHOLD:
-                src.enabled = False
-        log.warning("source.failed", source_id=str(source_id), error=str(exc))
+        _record_source_failure(engine, source_id, exc)
 
 
 def _persist(engine, source_id, items, state):

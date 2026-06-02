@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 from step2quant.adapters.base import SourceState
 from step2quant.adapters.html_list import HtmlListAdapter
 from step2quant.adapters.playwright_html import PlaywrightHtmlAdapter
+from step2quant.adapters.ssrn import SsrnAdapter
 from step2quant.fetching.client import FetchResult
 from step2quant.pipeline.collector import dispatch_fetch_for_source
 
@@ -65,3 +66,21 @@ def test_dispatch_not_modified_yields_empty():
                                             SourceState(etag='"v1"'),
                                             prefers_browser=False))
     assert items == []
+
+
+def test_dispatch_ssrn_never_goes_to_browser_even_with_prefers_browser():
+    """SsrnAdapter is JSON-only; prefers_browser=True must still use http path
+    (build_url) — otherwise it crashes with AttributeError on missing .url."""
+    http = MagicMock()
+    http.get.return_value = FetchResult(status="ok",
+        body=b'{"papers": [{"abstract_id": 1, "title": "P", '
+             b'"url": "https://ssrn/1", "publication_date": "2026-06-01T00:00:00Z", '
+             b'"authors": []}]}')
+    browser = MagicMock()
+    adapter = SsrnAdapter(network_id=203)
+    items = list(dispatch_fetch_for_source(http, browser, adapter, SourceState(),
+                                            prefers_browser=True))
+    assert items[0].title == "P"
+    # Critical: http must have been called with build_url, browser must NOT have
+    http.get.assert_called_once()
+    browser.get.assert_not_called()

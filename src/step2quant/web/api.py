@@ -145,6 +145,34 @@ def search(q: str = Query(min_length=1), s: Session = Depends(get_session)):
     return repo.search_cards(s, q)
 
 
+feed = APIRouter(prefix="/api/feed", tags=["feed"])
+
+
+@feed.get("/sources", response_model=list[SourceOut])
+def feed_sources(s: Session = Depends(get_session)):
+    return repo.list_sources(s)
+
+
+@feed.get("/articles", response_model=list[ArticleOut])
+def feed_articles(
+    date: date | None = None,
+    source: str | None = None,
+    q: str | None = None,
+    limit: int = Query(default=50, le=200),
+    offset: int = 0,
+    s: Session = Depends(get_session),
+):
+    return repo.list_articles(s, on_date=date, source_slug=source, q=q, limit=limit, offset=offset)
+
+
+@feed.get("/articles/{article_id}", response_model=ArticleOut)
+def feed_article(article_id: UUID, s: Session = Depends(get_session)):
+    article = repo.get_article(s, article_id)
+    if article is None:
+        raise HTTPException(status_code=404, detail="article not found")
+    return article
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="step2Quant Console")
 
@@ -161,6 +189,7 @@ def create_app() -> FastAPI:
         return JSONResponse(status_code=409, content={"detail": "integrity conflict"})
 
     app.include_router(knowledge)
+    app.include_router(feed)
 
     # Serve the built SPA when present (prod). Mounted last so /api takes priority.
     dist = Path(__file__).resolve().parents[3] / "frontend" / "dist"

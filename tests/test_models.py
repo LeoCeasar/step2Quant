@@ -50,10 +50,12 @@ def test_unique_constraint_on_source_external_id(postgresql):
 
 def test_knowledge_hierarchy_persists(postgresql):
     from step2quant.core.models import (
+        Article,
         CardArticleLink,
         KnowledgeCard,
         KnowledgeDomain,
         KnowledgeTopic,
+        Source,
     )
     url = f"postgresql+psycopg://{postgresql.info.user}:@{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
     engine = create_engine(url)
@@ -77,6 +79,17 @@ def test_knowledge_hierarchy_persists(postgresql):
         assert card.structured == {}
         assert card.strategy_id is None
         assert card.created_at is not None
+        src = Source(slug="src1", name="Src", adapter="rss")
+        s.add(src)
+        s.flush()
+        art = Article(source_id=src.id, external_id="e1", url="http://u", title="Paper")
+        s.add(art)
+        s.flush()
+        s.add(CardArticleLink(card_id=card.id, article_id=art.id, note="source"))
+        s.commit()
+        link = s.get(CardArticleLink, {"card_id": card.id, "article_id": art.id})
+        assert link is not None
+        assert link.note == "source"
 
 
 def test_card_topic_slug_unique(postgresql):

@@ -81,6 +81,25 @@ uv run pytest -m health             # weekly source liveness check
 uv run pytest -m e2e                # end-to-end (needs running mailpit + Postgres)
 ```
 
+## Web console
+
+Interactive console for the financial knowledge base + daily article feed.
+
+```bash
+# Backend (serves JSON API; also serves the built SPA from frontend/dist if present)
+uv run python -m step2quant.web        # http://127.0.0.1:8000
+
+# Frontend dev (separate terminal; proxies /api to the backend)
+cd frontend && npm install && npm run dev
+
+# Production build (FastAPI then serves it as static files)
+cd frontend && npm run build
+```
+
+Knowledge taxonomy is three levels: domain → topic → card. Cards carry Markdown bodies plus optional
+structured JSON (for strategy cards), can cite collected articles, and can link to a `strategies` row
+to display its backtests read-only.
+
 ## Architecture
 
 See `docs/superpowers/specs/2026-06-01-subscription-module-design.md` for the full design.

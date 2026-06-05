@@ -23,11 +23,14 @@ from step2quant.web.schemas import (
     TopicCreate,
 )
 
-_SLUG_RE = re.compile(r"[^a-z0-9]+")
+# Collapse any run of non-word chars (and underscores) to a single hyphen.
+# `\W` is Unicode-aware for str patterns, so CJK letters/digits are PRESERVED —
+# important for this Chinese-first knowledge base (e.g. "基础知识" stays readable).
+_SLUG_RE = re.compile(r"[\W_]+")
 
 
 def slugify(text: str) -> str:
-    """ASCII slug; for non-ascii input fall back to a stable short hash so slugs are never empty."""
+    """Readable slug keeping Unicode word chars; hash fallback only when nothing survives."""
     lowered = text.strip().lower()
     slug = _SLUG_RE.sub("-", lowered).strip("-")
     if not slug:

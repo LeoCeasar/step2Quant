@@ -23,8 +23,15 @@ def test_domain_create_requires_name():
 
 def test_slugify_ascii_and_cjk():
     assert service.slugify("Moving Average 200") == "moving-average-200"
-    # non-ascii falls back to a stable hash-based slug, never empty
-    s = service.slugify("期权希腊字母")
+    # CJK word chars are preserved (Chinese-first knowledge base), not hashed away
+    assert service.slugify("期权希腊字母") == "期权希腊字母"
+    assert service.slugify("双均线 策略 v2") == "双均线-策略-v2"
+
+
+def test_slugify_punctuation_only_falls_back_to_hash():
+    # nothing survives -> stable, non-empty hash slug
+    s = service.slugify("!!! ???")
+    assert s.startswith("x-")
     assert s and all(ch.isalnum() or ch == "-" for ch in s)
 
 

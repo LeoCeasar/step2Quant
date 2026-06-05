@@ -32,7 +32,7 @@ def slugify(text: str) -> str:
     slug = _SLUG_RE.sub("-", lowered).strip("-")
     if not slug:
         slug = "x-" + hashlib.sha1(text.encode("utf-8")).hexdigest()[:8]
-    return slug[:64]
+    return slug[:64].strip("-")
 
 
 # --- domains ---

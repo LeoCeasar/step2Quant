@@ -29,6 +29,14 @@ def test_slugify_ascii_and_cjk():
     assert s and all(ch.isalnum() or ch == "-" for ch in s)
 
 
+def test_slugify_no_trailing_hyphen_after_truncation():
+    # a long title whose 64-char boundary falls on a separator must not end with '-'
+    long_title = "a" * 63 + " word"
+    s = service.slugify(long_title)
+    assert len(s) <= 64
+    assert not s.endswith("-")
+
+
 def test_create_card_derives_slug_and_assembles_detail(session):
     from step2quant.web import repository as repo
     d = repo.create_domain(session, slug="d", name="D", description=None, sort_order=0)

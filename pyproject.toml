@@ -20,11 +20,14 @@ dependencies = [
   "tenacity>=8.5",
   "pyyaml>=6.0",
   "click>=8.1",
+  "fastapi>=0.111",
+  "uvicorn[standard]>=0.30",
 ]
 
 [project.scripts]
 step2quant-collector = "step2quant.pipeline.collector:main"
 step2quant-notifier  = "step2quant.pipeline.notifier:main"
+step2quant-web       = "step2quant.web.__main__:main"
 
 [dependency-groups]
 dev = [

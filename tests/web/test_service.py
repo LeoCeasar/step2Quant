@@ -1,4 +1,10 @@
-from step2quant.web import schemas
+import pytest
+
+from step2quant.core.models import Backtest, Strategy
+from step2quant.web import repository as repo
+from step2quant.web import schemas, service
+from step2quant.web.errors import ConflictError, NotFoundError
+from step2quant.web.schemas import CardCreate
 
 
 def test_card_create_defaults():
@@ -9,17 +15,10 @@ def test_card_create_defaults():
 
 
 def test_domain_create_requires_name():
-    import pytest
     from pydantic import ValidationError
+
     with pytest.raises(ValidationError):
         schemas.DomainCreate(name="")
-
-
-import pytest
-
-from step2quant.core.models import Article, Source, Strategy, Backtest
-from step2quant.web import service
-from step2quant.web.errors import ConflictError, NotFoundError
 
 
 def test_slugify_ascii_and_cjk():
@@ -38,13 +37,13 @@ def test_slugify_no_trailing_hyphen_after_truncation():
 
 
 def test_create_card_derives_slug_and_assembles_detail(session):
-    from step2quant.web import repository as repo
     d = repo.create_domain(session, slug="d", name="D", description=None, sort_order=0)
     session.flush()
-    t = repo.create_topic(session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0)
+    t = repo.create_topic(
+        session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0
+    )
     session.flush()
 
-    from step2quant.web.schemas import CardCreate
     card = service.create_card(session, CardCreate(topic_id=t.id, title="Hello World", body_md="b"))
     session.flush()
     assert card.slug == "hello-world"
@@ -56,11 +55,11 @@ def test_create_card_derives_slug_and_assembles_detail(session):
 
 
 def test_create_card_duplicate_slug_raises_conflict(session):
-    from step2quant.web import repository as repo
-    from step2quant.web.schemas import CardCreate
     d = repo.create_domain(session, slug="d", name="D", description=None, sort_order=0)
     session.flush()
-    t = repo.create_topic(session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0)
+    t = repo.create_topic(
+        session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0
+    )
     session.flush()
     service.create_card(session, CardCreate(topic_id=t.id, title="Dup", body_md="b"))
     session.flush()
@@ -70,23 +69,26 @@ def test_create_card_duplicate_slug_raises_conflict(session):
 
 def test_get_card_detail_missing_raises_notfound(session):
     import uuid
+
     with pytest.raises(NotFoundError):
         service.get_card_detail(session, uuid.uuid4())
 
 
 def test_card_detail_includes_backtests_for_linked_strategy(session):
-    from step2quant.web import repository as repo
-    from step2quant.web.schemas import CardCreate
     d = repo.create_domain(session, slug="d", name="D", description=None, sort_order=0)
     session.flush()
-    t = repo.create_topic(session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0)
+    t = repo.create_topic(
+        session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0
+    )
     session.flush()
     strat = Strategy(name="MA", spec={})
     session.add(strat)
     session.flush()
     session.add(Backtest(strategy_id=strat.id, metrics={"sharpe": 1.2}))
     session.flush()
-    card = service.create_card(session, CardCreate(topic_id=t.id, title="C", body_md="b", card_type="strategy"))
+    card = service.create_card(
+        session, CardCreate(topic_id=t.id, title="C", body_md="b", card_type="strategy")
+    )
     session.flush()
     service.set_card_strategy(session, card.id, strat.id)
     session.flush()

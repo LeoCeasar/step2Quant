@@ -21,7 +21,9 @@ from step2quant.core.models import (
 
 def list_domains(s: Session) -> list[KnowledgeDomain]:
     return list(
-        s.scalars(select(KnowledgeDomain).order_by(KnowledgeDomain.sort_order, KnowledgeDomain.name))
+        s.scalars(
+            select(KnowledgeDomain).order_by(KnowledgeDomain.sort_order, KnowledgeDomain.name)
+        )
     )
 
 
@@ -33,7 +35,9 @@ def get_domain_by_slug(s: Session, slug: str) -> KnowledgeDomain | None:
     return s.scalars(select(KnowledgeDomain).where(KnowledgeDomain.slug == slug)).first()
 
 
-def create_domain(s: Session, *, slug: str, name: str, description: str | None, sort_order: int) -> KnowledgeDomain:
+def create_domain(
+    s: Session, *, slug: str, name: str, description: str | None, sort_order: int
+) -> KnowledgeDomain:
     d = KnowledgeDomain(slug=slug, name=name, description=description, sort_order=sort_order)
     s.add(d)
     return d
@@ -61,8 +65,18 @@ def get_topic(s: Session, topic_id: UUID) -> KnowledgeTopic | None:
     return s.get(KnowledgeTopic, topic_id)
 
 
-def create_topic(s: Session, *, domain_id: UUID, slug: str, name: str, description: str | None, sort_order: int) -> KnowledgeTopic:
-    t = KnowledgeTopic(domain_id=domain_id, slug=slug, name=name, description=description, sort_order=sort_order)
+def create_topic(
+    s: Session,
+    *,
+    domain_id: UUID,
+    slug: str,
+    name: str,
+    description: str | None,
+    sort_order: int,
+) -> KnowledgeTopic:
+    t = KnowledgeTopic(
+        domain_id=domain_id, slug=slug, name=name, description=description, sort_order=sort_order
+    )
     s.add(t)
     return t
 

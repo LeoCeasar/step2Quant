@@ -15,7 +15,9 @@ def test_create_and_list_domains(session):
 def test_topics_scoped_to_domain(session):
     d = repo.create_domain(session, slug="d", name="D", description=None, sort_order=0)
     session.flush()
-    t = repo.create_topic(session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0)
+    t = repo.create_topic(
+        session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0
+    )
     session.flush()
     assert isinstance(t, KnowledgeTopic)
     rows = repo.list_topics_for_domain(session, d.id)
@@ -27,7 +29,9 @@ def test_topics_scoped_to_domain(session):
 def _seed_topic(session):
     d = repo.create_domain(session, slug="d", name="D", description=None, sort_order=0)
     session.flush()
-    t = repo.create_topic(session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0)
+    t = repo.create_topic(
+        session, domain_id=d.id, slug="t", name="T", description=None, sort_order=0
+    )
     session.flush()
     return t
 
@@ -87,10 +91,14 @@ def test_feed_queries(session):
     session.add_all([a1, a2])
     session.flush()
 
-    all_rows = repo.list_articles(session, on_date=None, source_slug=None, q=None, limit=50, offset=0)
+    all_rows = repo.list_articles(
+        session, on_date=None, source_slug=None, q=None, limit=50, offset=0
+    )
     assert {r.title for r in all_rows} == {"Alpha", "Beta"}
 
-    day = repo.list_articles(session, on_date=date(2026, 6, 4), source_slug=None, q=None, limit=50, offset=0)
+    day = repo.list_articles(
+        session, on_date=date(2026, 6, 4), source_slug=None, q=None, limit=50, offset=0
+    )
     assert [r.title for r in day] == ["Alpha"]
 
     by_q = repo.list_articles(session, on_date=None, source_slug=None, q="bet", limit=50, offset=0)

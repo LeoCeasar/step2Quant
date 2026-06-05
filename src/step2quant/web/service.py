@@ -42,7 +42,11 @@ def create_domain(s: Session, payload: DomainCreate) -> KnowledgeDomain:
     if repo.get_domain_by_slug(s, slug) is not None:
         raise ConflictError(f"domain slug already exists: {slug}")
     return repo.create_domain(
-        s, slug=slug, name=payload.name, description=payload.description, sort_order=payload.sort_order
+        s,
+        slug=slug,
+        name=payload.name,
+        description=payload.description,
+        sort_order=payload.sort_order,
     )
 
 
@@ -118,7 +122,8 @@ def get_card_detail(s: Session, card_id: UUID) -> CardDetail:
     backtests: list[BacktestOut] = []
     if card.strategy_id is not None:
         backtests = [
-            BacktestOut.model_validate(b) for b in repo.list_backtests_for_strategy(s, card.strategy_id)
+            BacktestOut.model_validate(b)
+            for b in repo.list_backtests_for_strategy(s, card.strategy_id)
         ]
     detail = CardDetail.model_validate(card)
     detail.linked_articles = articles

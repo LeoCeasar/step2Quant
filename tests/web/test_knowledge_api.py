@@ -19,7 +19,9 @@ def test_domain_topic_card_happy_path(client):
     topics = client.get(f"/api/domains/{d['slug']}/topics").json()
     assert [x["id"] for x in topics] == [t["id"]]
 
-    r = client.post("/api/cards", json={"topic_id": t["id"], "title": "Moving Average", "body_md": "ma"})
+    r = client.post(
+        "/api/cards", json={"topic_id": t["id"], "title": "Moving Average", "body_md": "ma"}
+    )
     assert r.status_code == 201, r.text
     card = r.json()
     assert card["slug"] == "moving-average"
@@ -42,7 +44,10 @@ def test_duplicate_card_slug_returns_409(client):
 
 def test_card_for_missing_topic_returns_404(client):
     import uuid
-    r = client.post("/api/cards", json={"topic_id": str(uuid.uuid4()), "title": "X", "body_md": "b"})
+
+    r = client.post(
+        "/api/cards", json={"topic_id": str(uuid.uuid4()), "title": "X", "body_md": "b"}
+    )
     assert r.status_code == 404
 
 

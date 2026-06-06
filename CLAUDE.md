@@ -25,6 +25,10 @@ Personal pipeline: trading ideas → executable strategies. Postgres-backed, Pyt
 
 - Tests: `uv run pytest` · web suite: `uv run pytest tests/web/`
 - Run console: `uv run python -m step2quant.web` (env `STEP2QUANT_WEB_HOST` / `STEP2QUANT_WEB_PORT`)
+- Full stack (Docker): `docker compose up --build` (web + Postgres + mailpit) ·
+  dev deps only: `docker compose up -d postgres mailpit`
+- Pipeline jobs (Docker, on-demand): `docker compose --profile pipeline run --rm collector` /
+  `notifier`. Scheduled prod runs live in `scripts/launchd/` (host, real secrets).
 - Frontend dev: `cd frontend && npm run dev` · build: `npm run build`
 - Migrations: `uv run alembic upgrade head`
 

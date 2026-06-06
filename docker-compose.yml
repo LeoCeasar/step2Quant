@@ -1,0 +1,99 @@
+# Full application stack: Postgres + the web console (FastAPI API + built Vue SPA).
+#
+#   docker compose up --build                          ->  http://localhost:8000  (all pages)
+#   docker compose down                                ->  stop (add -v to drop the pg volume)
+#
+# Pipeline jobs (collector/notifier) live behind the "pipeline" profile so they do
+# NOT start with `up`. Run them on demand as one-shot containers:
+#
+#   docker compose --profile pipeline run --rm collector
+#   docker compose --profile pipeline run --rm notifier   # mail lands in mailpit -> http://localhost:8025
+#
+# For infra-only dev deps (host-run backend/frontend): docker compose up -d postgres mailpit
+
+# Container-network env shared by the app services (web/collector/notifier).
+# Host-run + launchd use config/secrets.env instead (localhost:5433, real SMTP).
+x-common-env: &common_env
+  STEP2QUANT_DB_URL: postgresql+psycopg://step2quant:step2quant_dev@postgres:5432/step2quant
+  STEP2QUANT_SMTP_HOST: mailpit
+  STEP2QUANT_SMTP_PORT: "1025"
+  STEP2QUANT_SMTP_FROM: step2quant-bot@local
+  STEP2QUANT_SMTP_TO: rrong0816@gmail.com
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: step2quant
+      POSTGRES_PASSWORD: step2quant_dev
+      POSTGRES_DB: step2quant
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U step2quant"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"    # SMTP
+      - "8025:8025"    # Web UI for inspecting captured emails
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *common_env
+      STEP2QUANT_WEB_HOST: 0.0.0.0
+      STEP2QUANT_WEB_PORT: "8000"
+    ports:
+      - "8000:8000"
+
+  # ---- Pipeline batch jobs (one-shot, profile-gated) -------------------------
+  # Run modes for collector/notifier:
+  #   - This compose profile = on-demand DEV/TEST runs in containers (-> mailpit).
+  #   - scripts/launchd/*.plist = scheduled PRODUCTION runs on the host Mac,
+  #     using config/secrets.env (real SMTP/proxy). See README "Web console".
+  collector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: pipeline
+    profiles: ["pipeline"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *common_env
+      # Chromium runs as root in the container — needs --no-sandbox (set in browser.py via this flag).
+      STEP2QUANT_BROWSER_NO_SANDBOX: "1"
+      # Uncomment to fetch through a host proxy (e.g. Clash) to bypass GFW:
+      # STEP2QUANT_HTTPS_PROXY: http://host.docker.internal:7890
+    command: ["step2quant-collector", "--sources", "config/sources.yaml"]
+
+  notifier:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: pipeline
+    profiles: ["pipeline"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *common_env
+    command: ["step2quant-notifier"]
+
+volumes:
+  pg_data:

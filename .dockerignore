@@ -1,0 +1,27 @@
+# VCS / tooling
+.git/
+.codegraph/
+
+# Python caches / local venv
+.venv/
+venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Frontend — rebuilt inside the image
+frontend/node_modules/
+frontend/dist/
+
+# Secrets — supplied via compose env, never baked into the image
+config/secrets.env
+
+# Not needed at runtime
+tests/
+docs/
+*.log
+.DS_Store

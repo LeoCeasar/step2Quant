@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -191,10 +191,25 @@ def create_app() -> FastAPI:
     app.include_router(knowledge)
     app.include_router(feed)
 
-    # Serve the built SPA when present (prod). Mounted last so /api takes priority.
+    # Serve the built SPA when present (prod). Hashed assets are served directly;
+    # any other non-/api path falls back to index.html so history-mode client routes
+    # (/feed, /topics/:id, /cards/:id, ...) resolve on refresh and deep-link.
     dist = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    index = dist / "index.html"
     if dist.is_dir():
-        app.mount("/", StaticFiles(directory=str(dist), html=True), name="spa")
+        if (dist / "assets").is_dir():
+            app.mount("/assets", StaticFiles(directory=str(dist / "assets")), name="assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def spa_fallback(full_path: str):
+            # /api/* is handled by the routers above; anything still reaching here
+            # under api/ is a genuine miss, not a client route.
+            if full_path.startswith("api"):
+                raise HTTPException(status_code=404, detail="not found")
+            candidate = dist / full_path
+            if full_path and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(index)
 
     return app
 

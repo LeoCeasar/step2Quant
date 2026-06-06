@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import random
 
 from playwright.sync_api import Browser, Playwright, sync_playwright
@@ -19,10 +20,12 @@ class BrowserFetcher:
         if self._browser is not None:
             return
         self._p = sync_playwright().start()
-        launch_kwargs: dict = dict(
-            headless=True,
-            args=["--disable-blink-features=AutomationControlled"],
-        )
+        args = ["--disable-blink-features=AutomationControlled"]
+        # Chromium refuses to run as root without --no-sandbox; containers also lack
+        # a sized /dev/shm. Opt in via env so local (non-root) runs keep the sandbox.
+        if os.environ.get("STEP2QUANT_BROWSER_NO_SANDBOX", "").lower() in {"1", "true", "yes"}:
+            args += ["--no-sandbox", "--disable-dev-shm-usage"]
+        launch_kwargs: dict = dict(headless=True, args=args)
         if self._proxy:
             launch_kwargs["proxy"] = {"server": self._proxy}
         self._browser = self._p.chromium.launch(**launch_kwargs)

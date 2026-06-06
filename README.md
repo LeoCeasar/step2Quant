@@ -96,6 +96,30 @@ cd frontend && npm install && npm run dev
 cd frontend && npm run build
 ```
 
+### Run the whole console in Docker (all pages, one command)
+
+The root `docker-compose.yml` builds a single image (multi-stage: Vite builds the
+SPA → FastAPI serves both `/api` and the SPA at `/`) and brings up Postgres + the web
+service. Migrations run automatically on container start.
+
+```bash
+docker compose up --build        # → http://localhost:8000  (all pages/features)
+docker compose down              # stop (add -v to also drop the pg volume)
+```
+
+No `config/secrets.env` is needed — `STEP2QUANT_DB_URL` and SMTP point at the
+`postgres`/`mailpit` services via compose env. For infra-only dev deps (host-run
+backend/frontend), keep using `scripts/dev/docker-compose.yml`.
+
+**Pipeline jobs** (`collector`/`notifier`) live behind the `pipeline` profile, so they
+do *not* start with `up`. They build a separate image that bundles Chromium for
+browser-backed sources. Run them on demand as one-shot containers:
+
+```bash
+docker compose --profile pipeline run --rm collector   # fetch sources → articles
+docker compose --profile pipeline run --rm notifier     # email digest → http://localhost:8025 (mailpit)
+```
+
 Knowledge taxonomy is three levels: domain → topic → card. Cards carry Markdown bodies plus optional
 structured JSON (for strategy cards), can cite collected articles, and can link to a `strategies` row
 to display its backtests read-only.

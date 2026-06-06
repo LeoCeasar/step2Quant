@@ -9,9 +9,16 @@
 #   docker compose --profile pipeline run --rm collector
 #   docker compose --profile pipeline run --rm notifier   # mail lands in mailpit -> http://localhost:8025
 #
-# For infra-only dev deps (host-run backend/frontend), see scripts/dev/docker-compose.yml.
+# For infra-only dev deps (host-run backend/frontend): docker compose up -d postgres mailpit
 
-x-db-url: &db_url postgresql+psycopg://step2quant:step2quant_dev@postgres:5432/step2quant
+# Container-network env shared by the app services (web/collector/notifier).
+# Host-run + launchd use config/secrets.env instead (localhost:5433, real SMTP).
+x-common-env: &common_env
+  STEP2QUANT_DB_URL: postgresql+psycopg://step2quant:step2quant_dev@postgres:5432/step2quant
+  STEP2QUANT_SMTP_HOST: mailpit
+  STEP2QUANT_SMTP_PORT: "1025"
+  STEP2QUANT_SMTP_FROM: step2quant-bot@local
+  STEP2QUANT_SMTP_TO: rrong0816@gmail.com
 
 services:
   postgres:
@@ -45,14 +52,9 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      STEP2QUANT_DB_URL: *db_url
+      <<: *common_env
       STEP2QUANT_WEB_HOST: 0.0.0.0
       STEP2QUANT_WEB_PORT: "8000"
-      # SMTP -> mailpit (kept for parity; the web console itself does not send mail).
-      STEP2QUANT_SMTP_HOST: mailpit
-      STEP2QUANT_SMTP_PORT: "1025"
-      STEP2QUANT_SMTP_FROM: step2quant-bot@local
-      STEP2QUANT_SMTP_TO: rrong0816@gmail.com
     ports:
       - "8000:8000"
 
@@ -68,7 +70,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      STEP2QUANT_DB_URL: *db_url
+      <<: *common_env
       # Chromium runs as root in the container — needs --no-sandbox (set in browser.py via this flag).
       STEP2QUANT_BROWSER_NO_SANDBOX: "1"
       # Uncomment to fetch through a host proxy (e.g. Clash) to bypass GFW:
@@ -86,11 +88,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      STEP2QUANT_DB_URL: *db_url
-      STEP2QUANT_SMTP_HOST: mailpit
-      STEP2QUANT_SMTP_PORT: "1025"
-      STEP2QUANT_SMTP_FROM: step2quant-bot@local
-      STEP2QUANT_SMTP_TO: rrong0816@gmail.com
+      <<: *common_env
     command: ["step2quant-notifier"]
 
 volumes:

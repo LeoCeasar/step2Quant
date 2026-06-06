@@ -120,6 +120,10 @@ docker compose --profile pipeline run --rm collector   # fetch sources → artic
 docker compose --profile pipeline run --rm notifier     # email digest → http://localhost:8025 (mailpit)
 ```
 
+> **Run-mode boundary:** this compose profile is for on-demand dev/test runs
+> (mail → mailpit). Scheduled production runs use `scripts/launchd/*.plist` on the
+> host with `config/secrets.env` (real SMTP/proxy). Same jobs, different context.
+
 Knowledge taxonomy is three levels: domain → topic → card. Cards carry Markdown bodies plus optional
 structured JSON (for strategy cards), can cite collected articles, and can link to a `strategies` row
 to display its backtests read-only.

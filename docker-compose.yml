@@ -59,6 +59,10 @@ services:
       - "8000:8000"
 
   # ---- Pipeline batch jobs (one-shot, profile-gated) -------------------------
+  # Run modes for collector/notifier:
+  #   - This compose profile = on-demand DEV/TEST runs in containers (-> mailpit).
+  #   - scripts/launchd/*.plist = scheduled PRODUCTION runs on the host Mac,
+  #     using config/secrets.env (real SMTP/proxy). See README "Web console".
   collector:
     build:
       context: .

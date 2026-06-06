@@ -11,8 +11,8 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 uv sync
 uv run playwright install chromium
 
-# 2. Start dev services (Postgres + mailpit)
-docker compose -f scripts/dev/docker-compose.yml up -d
+# 2. Start dev services (Postgres + mailpit) — app runs on the host
+docker compose up -d postgres mailpit
 
 # 3. Secrets
 cp config/secrets.env.example config/secrets.env
@@ -108,8 +108,8 @@ docker compose down              # stop (add -v to also drop the pg volume)
 ```
 
 No `config/secrets.env` is needed — `STEP2QUANT_DB_URL` and SMTP point at the
-`postgres`/`mailpit` services via compose env. For infra-only dev deps (host-run
-backend/frontend), keep using `scripts/dev/docker-compose.yml`.
+`postgres`/`mailpit` services via compose env. For infra-only dev deps (host-run backend/frontend), start just those services:
+`docker compose up -d postgres mailpit`.
 
 **Pipeline jobs** (`collector`/`notifier`) live behind the `pipeline` profile, so they
 do *not* start with `up`. They build a separate image that bundles Chromium for

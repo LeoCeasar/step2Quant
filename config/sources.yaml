@@ -218,6 +218,22 @@
   priority: 60
   poll_interval_minutes: 60
 
+- slug: gdelt_market_news
+  name: GDELT Market News Query
+  adapter: gdelt
+  enabled: false
+  source_type: market_news
+  region: global
+  asset_scope: [macro, us_equity, crypto]
+  reliability_weight: 5
+  legal_mode: metadata
+  priority: 40
+  poll_interval_minutes: 60
+  params:
+    query: "(finance OR markets OR stocks OR inflation OR Fed OR SEC OR crypto OR Bitcoin)"
+    max_records: 100
+    timespan: 1d
+
 - slug: marketwatch_top_stories
   name: MarketWatch Top Stories
   adapter: rss

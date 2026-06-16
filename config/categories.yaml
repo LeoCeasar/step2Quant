@@ -1,0 +1,79 @@
+categories:
+  crypto_regulation:
+    name_zh: 加密监管
+    asset_scope: [crypto, us_equity, hk_equity, a_share]
+    event_type: regulation
+    regime_weight: 9
+    keywords:
+      - bitcoin
+      - crypto
+      - stablecoin
+      - sec
+      - etf
+      - regulation
+      - 比特币
+      - 加密货币
+      - 稳定币
+      - 监管
+  monetary_policy:
+    name_zh: 货币政策
+    asset_scope: [macro, us_equity, hk_equity, a_share, crypto]
+    event_type: macro_policy
+    regime_weight: 8
+    keywords:
+      - fed
+      - fomc
+      - interest rate
+      - liquidity
+      - inflation
+      - 央行
+      - 利率
+      - 通胀
+      - 流动性
+  fiscal_industrial_policy:
+    name_zh: 财政与产业政策
+    asset_scope: [us_equity, hk_equity, a_share, sector]
+    event_type: industrial_policy
+    regime_weight: 8
+    keywords:
+      - bill
+      - act
+      - subsidy
+      - tariff
+      - export control
+      - 法案
+      - 补贴
+      - 关税
+      - 出口管制
+  market_structure:
+    name_zh: 市场结构
+    asset_scope: [us_equity, hk_equity, a_share, crypto]
+    event_type: market_structure
+    regime_weight: 7
+    keywords:
+      - listing
+      - delisting
+      - trading rule
+      - index inclusion
+      - ipo
+      - 上市
+      - 退市
+      - 交易规则
+      - 指数纳入
+  corporate_fundamental:
+    name_zh: 公司基本面
+    asset_scope: [us_equity, hk_equity, a_share]
+    event_type: corporate
+    regime_weight: 5
+    keywords:
+      - earnings
+      - guidance
+      - revenue
+      - margin
+      - buyback
+      - 财报
+      - 指引
+      - 收入
+      - 利润率
+      - 回购
+

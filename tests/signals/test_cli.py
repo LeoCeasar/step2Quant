@@ -175,6 +175,44 @@ def test_doctor_reports_ai_configuration(monkeypatch):
     assert "min_heuristic_score: 7" in result.output
 
 
+def test_doctor_live_reports_runtime_status(monkeypatch):
+    run = PipelineRun(
+        run_type="signals",
+        status="success",
+        scored_count=3,
+        analyzed_count=2,
+        cluster_count=1,
+        started_at="2026-06-16T10:00:00Z",
+        finished_at="2026-06-16T10:01:00Z",
+    )
+    monkeypatch.setattr(
+        cli,
+        "load_settings",
+        lambda: Settings(
+            ai=AISettings(enabled=True, model="gpt-test", api_key="sk-test"),
+        ),
+    )
+    monkeypatch.setattr(cli, "create_engine_from_url", lambda _url: object())
+    monkeypatch.setattr(cli, "session_scope", _fake_session_scope)
+    monkeypatch.setattr(
+        cli,
+        "_live_runtime_status",
+        lambda _s: {
+            "source_count": 12,
+            "pending_article_count": 4,
+            "latest_pipeline_run": run,
+        },
+    )
+
+    result = CliRunner().invoke(cli.main, ["doctor", "--live"])
+
+    assert result.exit_code == 0
+    assert "DB status: ok" in result.output
+    assert "source count: 12" in result.output
+    assert "pending article count: 4" in result.output
+    assert "latest pipeline run: success" in result.output
+
+
 def test_doctor_fails_when_ai_enabled_without_model(monkeypatch):
     monkeypatch.setattr(
         cli,

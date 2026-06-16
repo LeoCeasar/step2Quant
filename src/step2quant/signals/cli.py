@@ -3,10 +3,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import click
+from sqlalchemy import func, select
 
 from step2quant.core.config import load_settings
 from step2quant.core.db import create_engine_from_url, session_scope
-from step2quant.core.models import PipelineRun
+from step2quant.core.models import Article, ArticleAnalysis, PipelineRun, Source
 from step2quant.signals.aggregation import rebuild_clusters
 from step2quant.signals.ai import OpenAIResponsesClient, analyze_pending_articles
 from step2quant.signals.scoring import score_pending_articles
@@ -101,7 +102,8 @@ def run_pipeline(limit: int) -> None:
 
 
 @main.command("doctor")
-def doctor() -> None:
+@click.option("--live", is_flag=True, help="Check database-backed runtime status.")
+def doctor(live: bool) -> None:
     settings = load_settings()
     _validate_ai_settings(settings)
     click.echo(f"AI enabled: {'yes' if settings.ai.enabled else 'no'}")
@@ -109,6 +111,50 @@ def doctor() -> None:
     click.echo(f"base_url: {settings.ai.base_url or 'https://api.openai.com/v1'}")
     click.echo(f"min_heuristic_score: {settings.ai.min_heuristic_score}")
     click.echo(f"max_articles_per_run: {settings.ai.max_articles_per_run}")
+    if not live:
+        return
+
+    try:
+        engine = create_engine_from_url(settings.db_url)
+        with session_scope(engine) as s:
+            status = _live_runtime_status(s)
+    except Exception as exc:
+        raise click.ClickException(f"DB status: failed ({exc})") from exc
+
+    latest_run = status["latest_pipeline_run"]
+    click.echo("DB status: ok")
+    click.echo(f"source count: {status['source_count']}")
+    click.echo(f"pending article count: {status['pending_article_count']}")
+    if latest_run is None:
+        click.echo("latest pipeline run: none")
+    else:
+        click.echo(
+            "latest pipeline run: "
+            f"{latest_run.status} "
+            f"(scored {latest_run.scored_count}, "
+            f"analyzed {latest_run.analyzed_count}, "
+            f"clusters {latest_run.cluster_count})"
+        )
+
+
+def _live_runtime_status(s) -> dict:
+    source_count = s.scalar(select(func.count(Source.id))) or 0
+    pending_article_count = (
+        s.scalar(
+            select(func.count(Article.id))
+            .outerjoin(ArticleAnalysis, ArticleAnalysis.article_id == Article.id)
+            .where(ArticleAnalysis.id.is_(None))
+        )
+        or 0
+    )
+    latest_pipeline_run = s.scalars(
+        select(PipelineRun).order_by(PipelineRun.started_at.desc()).limit(1)
+    ).first()
+    return {
+        "source_count": source_count,
+        "pending_article_count": pending_article_count,
+        "latest_pipeline_run": latest_pipeline_run,
+    }
 
 
 def _configured_ai_client(settings):

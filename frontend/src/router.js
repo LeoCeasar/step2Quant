@@ -12,5 +12,6 @@ export const router = createRouter({
     { path: '/feed', name: 'feed', component: () => import('./views/FeedList.vue') },
     { path: '/events', name: 'events', component: () => import('./views/EventTimeline.vue') },
     { path: '/event-candidates', name: 'event-candidates', component: () => import('./views/EventCandidates.vue') },
+    { path: '/assets/:symbol', name: 'asset-lens', component: () => import('./views/AssetLens.vue') },
   ],
 })

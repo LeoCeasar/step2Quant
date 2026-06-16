@@ -37,4 +37,5 @@ export const api = {
   eventCandidates: (params = {}) => request(`/event-candidates?${new URLSearchParams(params)}`),
   confirmEventCandidate: (id) => request(`/event-candidates/${id}/confirm`, { method: 'POST' }),
   dismissEventCandidate: (id) => request(`/event-candidates/${id}/dismiss`, { method: 'POST' }),
+  assetLens: (symbol, params = {}) => request(`/assets/${encodeURIComponent(symbol)}?${new URLSearchParams(params)}`),
 }

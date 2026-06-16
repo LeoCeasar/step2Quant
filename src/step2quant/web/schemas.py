@@ -165,6 +165,40 @@ class SignalClusterOut(BaseModel):
     regime_candidate: bool = False
 
 
+class AssetSignalOut(BaseModel):
+    id: UUID
+    title: str
+    summary_zh: str | None
+    category: str
+    asset_classes: list[str]
+    tickers: list[str]
+    final_signal_score: int
+    article_count: int
+    source_count: int
+    last_seen_at: datetime
+    representative_article: SignalArticleOut | None
+
+
+class AssetEventOut(BaseModel):
+    id: UUID
+    event_date: date
+    title: str
+    summary: str
+    event_type: str
+    asset_classes: list[str]
+    regime_score: int
+    status: str
+    source_urls: list[str]
+    assets: list[EventAssetOut] = []
+
+
+class AssetLensOut(BaseModel):
+    symbol: str
+    market: str | None = None
+    signals: list[AssetSignalOut]
+    events: list[AssetEventOut]
+
+
 class SourceOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID

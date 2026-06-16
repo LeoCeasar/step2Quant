@@ -24,6 +24,9 @@ from step2quant.web.schemas import (
     ArticleAnalysisOut,
     ArticleLinkCreate,
     ArticleOut,
+    AssetEventOut,
+    AssetLensOut,
+    AssetSignalOut,
     BacktestOut,
     CardCreate,
     CardDetail,
@@ -32,6 +35,7 @@ from step2quant.web.schemas import (
     CardUpdate,
     DomainCreate,
     DomainOut,
+    EventAssetOut,
     EventCandidateEvidenceArticleOut,
     EventCandidateOut,
     EventTimelineGroup,
@@ -495,6 +499,70 @@ def get_market_event(event_id: UUID, s: Session = Depends(get_session)):
     return _event_out(event)
 
 
+assets = APIRouter(prefix="/api/assets", tags=["assets"])
+
+
+@assets.get("/{symbol}", response_model=AssetLensOut)
+def get_asset_lens(
+    symbol: str,
+    market: str | None = None,
+    limit: int = Query(20, ge=1, le=100),
+    s: Session = Depends(get_session),
+):
+    normalized_symbol = symbol.upper()
+    normalized_market = market.upper() if market else None
+    signals = feed_repo.list_asset_signal_clusters(
+        s,
+        symbol=normalized_symbol,
+        market=normalized_market,
+        limit=limit,
+    )
+    events = feed_repo.list_asset_market_events(
+        s,
+        symbol=normalized_symbol,
+        market=normalized_market,
+        limit=limit,
+    )
+    return AssetLensOut(
+        symbol=normalized_symbol,
+        market=normalized_market,
+        signals=[_asset_signal_out(s, cluster) for cluster in signals],
+        events=[_asset_event_out(event) for event in events],
+    )
+
+
+def _asset_signal_out(s: Session, cluster) -> AssetSignalOut:
+    signal = _signal_cluster_out(s, cluster)
+    return AssetSignalOut(
+        id=signal.id,
+        title=signal.title,
+        summary_zh=signal.summary_zh,
+        category=signal.category,
+        asset_classes=signal.asset_classes,
+        tickers=signal.tickers,
+        final_signal_score=signal.final_signal_score,
+        article_count=signal.article_count,
+        source_count=signal.source_count,
+        last_seen_at=signal.last_seen_at,
+        representative_article=signal.representative_article,
+    )
+
+
+def _asset_event_out(event) -> AssetEventOut:
+    return AssetEventOut(
+        id=event.id,
+        event_date=event.event_date,
+        title=event.title,
+        summary=event.summary,
+        event_type=event.event_type,
+        asset_classes=event.asset_classes,
+        regime_score=event.regime_score,
+        status=event.status,
+        source_urls=event.source_urls,
+        assets=[EventAssetOut.model_validate(asset) for asset in event.assets],
+    )
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="step2Quant Console")
 
@@ -519,6 +587,7 @@ def create_app() -> FastAPI:
     app.include_router(signals)
     app.include_router(event_candidates)
     app.include_router(events)
+    app.include_router(assets)
 
     # Serve the built SPA when present (prod). Hashed assets are served directly;
     # any other non-/api path falls back to index.html so history-mode client routes

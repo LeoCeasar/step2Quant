@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from step2quant.core.models import (
     Article,
     ArticleAnalysis,
+    ArticleAssetLink,
     EventAsset,
     EventCandidate,
     MarketEvent,
@@ -75,6 +76,37 @@ def list_signal_clusters(
     )
     stmt = stmt.limit(limit).offset(offset)
     return list(s.scalars(stmt))
+
+
+def list_asset_signal_clusters(
+    s: Session,
+    *,
+    symbol: str,
+    market: str | None,
+    limit: int,
+) -> list[NewsCluster]:
+    stmt = (
+        select(NewsCluster)
+        .join(NewsClusterArticle, NewsClusterArticle.cluster_id == NewsCluster.id)
+        .join(ArticleAssetLink, ArticleAssetLink.article_id == NewsClusterArticle.article_id)
+        .options(selectinload(NewsCluster.representative_article).selectinload(Article.source))
+        .where(ArticleAssetLink.symbol == symbol.upper())
+        .order_by(NewsCluster.final_signal_score.desc(), NewsCluster.last_seen_at.desc())
+        .limit(limit * 3)
+    )
+    if market:
+        stmt = stmt.where(ArticleAssetLink.market == market.upper())
+
+    clusters: list[NewsCluster] = []
+    seen = set()
+    for cluster in s.scalars(stmt):
+        if cluster.id in seen:
+            continue
+        seen.add(cluster.id)
+        clusters.append(cluster)
+        if len(clusters) >= limit:
+            break
+    return clusters
 
 
 def get_signal_cluster(s: Session, cluster_id) -> NewsCluster | None:
@@ -178,6 +210,26 @@ def list_market_events(
     if short_window_only:
         rows = [event for event in rows if event_window_days(event) <= max_window_days]
     return rows
+
+
+def list_asset_market_events(
+    s: Session,
+    *,
+    symbol: str,
+    market: str | None,
+    limit: int,
+) -> list[MarketEvent]:
+    stmt = (
+        select(MarketEvent)
+        .join(EventAsset, EventAsset.event_id == MarketEvent.id)
+        .options(selectinload(MarketEvent.assets))
+        .where(EventAsset.symbol == symbol.upper())
+        .order_by(MarketEvent.event_date.desc(), MarketEvent.created_at.desc())
+        .limit(limit)
+    )
+    if market:
+        stmt = stmt.where(EventAsset.market == market.upper())
+    return list(s.scalars(stmt))
 
 
 def event_window_days(event: MarketEvent) -> int:

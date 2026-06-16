@@ -19,6 +19,10 @@ def _isolate_from_project_secrets(tmp_path, monkeypatch):
         "STEP2QUANT_SMTP_SUBJECT_TEMPLATE",
         "STEP2QUANT_OPENAI_API_KEY",
         "STEP2QUANT_AI_BASE_URL",
+        "STEP2QUANT_AI_ENABLED",
+        "STEP2QUANT_AI_MODEL",
+        "STEP2QUANT_AI_MIN_HEURISTIC_SCORE",
+        "STEP2QUANT_AI_MAX_ARTICLES_PER_RUN",
     ):
         monkeypatch.delenv(key, raising=False)
 
@@ -146,3 +150,39 @@ ai:
     assert s.ai.model == "gpt-test"
     assert s.ai.api_key == "sk-test"
     assert s.ai.base_url == "https://api.example.com/v1"
+
+
+def test_load_settings_ai_model_env_overrides_yaml(tmp_path, monkeypatch):
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("""
+ai:
+  enabled: true
+  model: yaml-model
+""")
+    monkeypatch.setenv("STEP2QUANT_AI_MODEL", "env-model")
+
+    s = load_settings(settings_file)
+
+    assert s.ai.model == "env-model"
+
+
+def test_load_settings_ai_runtime_env_overrides_yaml(tmp_path, monkeypatch):
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("""
+ai:
+  enabled: false
+  model: yaml-model
+  min_heuristic_score: 3
+  max_articles_per_run: 10
+""")
+    monkeypatch.setenv("STEP2QUANT_AI_ENABLED", "true")
+    monkeypatch.setenv("STEP2QUANT_AI_MODEL", "env-model")
+    monkeypatch.setenv("STEP2QUANT_AI_MIN_HEURISTIC_SCORE", "7")
+    monkeypatch.setenv("STEP2QUANT_AI_MAX_ARTICLES_PER_RUN", "25")
+
+    s = load_settings(settings_file)
+
+    assert s.ai.enabled is True
+    assert s.ai.model == "env-model"
+    assert s.ai.min_heuristic_score == 7
+    assert s.ai.max_articles_per_run == 25

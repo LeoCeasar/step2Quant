@@ -70,18 +70,33 @@ def run_pipeline(limit: int) -> None:
     click.echo(f"scored {scored}, analyzed {analyzed}, created {clusters} clusters")
 
 
+@main.command("doctor")
+def doctor() -> None:
+    settings = load_settings()
+    _validate_ai_settings(settings)
+    click.echo(f"AI enabled: {'yes' if settings.ai.enabled else 'no'}")
+    click.echo(f"model: {settings.ai.model or '(unset)'}")
+    click.echo(f"base_url: {settings.ai.base_url or 'https://api.openai.com/v1'}")
+    click.echo(f"min_heuristic_score: {settings.ai.min_heuristic_score}")
+    click.echo(f"max_articles_per_run: {settings.ai.max_articles_per_run}")
+
+
 def _configured_ai_client(settings):
-    if not settings.ai.enabled:
-        raise click.ClickException("AI analysis is disabled; set ai.enabled=true first")
-    if not settings.ai.api_key:
-        raise click.ClickException("STEP2QUANT_OPENAI_API_KEY is required for AI analysis")
-    if not settings.ai.model:
-        raise click.ClickException("ai.model is required for AI analysis")
+    _validate_ai_settings(settings)
     return OpenAIResponsesClient(
         api_key=settings.ai.api_key,
         model=settings.ai.model,
         base_url=settings.ai.base_url or "https://api.openai.com/v1",
     )
+
+
+def _validate_ai_settings(settings) -> None:
+    if not settings.ai.enabled:
+        raise click.ClickException("AI analysis is disabled; set STEP2QUANT_AI_ENABLED=true")
+    if not settings.ai.api_key:
+        raise click.ClickException("STEP2QUANT_OPENAI_API_KEY is required for AI analysis")
+    if not settings.ai.model:
+        raise click.ClickException("STEP2QUANT_AI_MODEL is required for AI analysis")
 
 
 if __name__ == "__main__":

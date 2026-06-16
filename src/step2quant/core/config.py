@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     https_proxy: str = ""
     openai_api_key: str = ""
     ai_base_url: str = ""
+    ai_enabled: bool | None = None
+    ai_model: str = ""
+    ai_min_heuristic_score: int | None = None
+    ai_max_articles_per_run: int | None = None
 
     collector: CollectorSettings = CollectorSettings()
     notifier: NotifierSettings = NotifierSettings()
@@ -97,6 +101,14 @@ def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
         settings.ai.api_key = settings.openai_api_key
     if settings.ai_base_url and not settings.ai.base_url:
         settings.ai.base_url = settings.ai_base_url
+    if settings.ai_enabled is not None:
+        settings.ai.enabled = settings.ai_enabled
+    if settings.ai_model:
+        settings.ai.model = settings.ai_model
+    if settings.ai_min_heuristic_score is not None:
+        settings.ai.min_heuristic_score = settings.ai_min_heuristic_score
+    if settings.ai_max_articles_per_run is not None:
+        settings.ai.max_articles_per_run = settings.ai_max_articles_per_run
     # Build EmailSettings from env only when the minimum required fields are present.
     if settings.smtp_host and settings.smtp_from and settings.smtp_to:
         settings.email = EmailSettings(

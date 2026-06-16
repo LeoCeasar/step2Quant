@@ -103,3 +103,41 @@ def test_configured_ai_client_requires_api_key_when_enabled():
         cli._configured_ai_client(settings)
     except Exception as exc:
         assert "OPENAI_API_KEY" in str(exc)
+
+
+def test_doctor_reports_ai_configuration(monkeypatch):
+    monkeypatch.setattr(
+        cli,
+        "load_settings",
+        lambda: Settings(
+            ai=AISettings(
+                enabled=True,
+                model="gpt-test",
+                api_key="sk-test",
+                base_url="https://api.example.com/v1",
+                min_heuristic_score=7,
+                max_articles_per_run=25,
+            )
+        ),
+    )
+
+    result = CliRunner().invoke(cli.main, ["doctor"])
+
+    assert result.exit_code == 0
+    assert "AI enabled: yes" in result.output
+    assert "model: gpt-test" in result.output
+    assert "base_url: https://api.example.com/v1" in result.output
+    assert "min_heuristic_score: 7" in result.output
+
+
+def test_doctor_fails_when_ai_enabled_without_model(monkeypatch):
+    monkeypatch.setattr(
+        cli,
+        "load_settings",
+        lambda: Settings(ai=AISettings(enabled=True, api_key="sk-test", model="")),
+    )
+
+    result = CliRunner().invoke(cli.main, ["doctor"])
+
+    assert result.exit_code != 0
+    assert "STEP2QUANT_AI_MODEL" in result.output

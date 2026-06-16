@@ -11,5 +11,6 @@ export const router = createRouter({
     { path: '/signals', name: 'signals', component: () => import('./views/SignalInbox.vue') },
     { path: '/feed', name: 'feed', component: () => import('./views/FeedList.vue') },
     { path: '/events', name: 'events', component: () => import('./views/EventTimeline.vue') },
+    { path: '/event-candidates', name: 'event-candidates', component: () => import('./views/EventCandidates.vue') },
   ],
 })

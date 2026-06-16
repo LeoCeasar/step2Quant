@@ -74,6 +74,18 @@ def test_signal_cluster_creates_event_candidate(client, session):
     assert candidate["status"] == "candidate"
 
 
+def test_event_candidate_list_includes_evidence_article_urls(client, session):
+    cluster, articles = _seed_cluster(session)
+    client.post(f"/api/signals/{cluster.id}/event-candidate")
+
+    response = client.get("/api/event-candidates")
+
+    assert response.status_code == 200, response.text
+    candidate = response.json()[0]
+    urls = {article["url"] for article in candidate["evidence_articles"]}
+    assert urls == {article.url for article in articles}
+
+
 def test_event_candidate_can_be_confirmed_without_deleting_signal_cluster(client, session):
     cluster, _ = _seed_cluster(session)
     candidate = client.post(f"/api/signals/{cluster.id}/event-candidate").json()

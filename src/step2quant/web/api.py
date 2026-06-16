@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from step2quant.core.config import load_settings
 from step2quant.core.db import create_engine_from_url
+from step2quant.core.models import Article
 from step2quant.knowledge import repository as repo
 from step2quant.knowledge import service
 from step2quant.knowledge.errors import ConflictError, NotFoundError, ValidationError
@@ -31,6 +32,7 @@ from step2quant.web.schemas import (
     CardUpdate,
     DomainCreate,
     DomainOut,
+    EventCandidateEvidenceArticleOut,
     EventCandidateOut,
     EventTimelineGroup,
     MarketEventCreate,
@@ -327,7 +329,7 @@ def create_event_candidate_from_signal(cluster_id: UUID, s: Session = Depends(ge
     if candidate is None:
         raise HTTPException(status_code=404, detail="signal cluster not found")
     s.flush()
-    return candidate
+    return _event_candidate_out(s, candidate)
 
 
 event_candidates = APIRouter(prefix="/api/event-candidates", tags=["event-candidates"])
@@ -335,7 +337,10 @@ event_candidates = APIRouter(prefix="/api/event-candidates", tags=["event-candid
 
 @event_candidates.get("", response_model=list[EventCandidateOut])
 def list_event_candidates(status: str | None = None, s: Session = Depends(get_session)):
-    return feed_repo.list_event_candidates(s, status=status)
+    return [
+        _event_candidate_out(s, candidate)
+        for candidate in feed_repo.list_event_candidates(s, status=status)
+    ]
 
 
 @event_candidates.post("/{candidate_id}/dismiss", response_model=EventCandidateOut)
@@ -344,7 +349,7 @@ def dismiss_event_candidate(candidate_id: UUID, s: Session = Depends(get_session
     if candidate is None:
         raise HTTPException(status_code=404, detail="event candidate not found")
     s.flush()
-    return candidate
+    return _event_candidate_out(s, candidate)
 
 
 @event_candidates.post("/{candidate_id}/confirm", response_model=MarketEventOut, status_code=201)
@@ -355,6 +360,37 @@ def confirm_event_candidate(candidate_id: UUID, s: Session = Depends(get_session
     _candidate, event = result
     s.flush()
     return _event_out(event)
+
+
+def _event_candidate_out(s: Session, candidate) -> EventCandidateOut:
+    evidence_articles = []
+    for article_id in candidate.evidence_article_ids:
+        article = s.get(Article, article_id)
+        if article is not None:
+            evidence_articles.append(
+                EventCandidateEvidenceArticleOut(
+                    id=article.id,
+                    title=article.title,
+                    url=article.url,
+                )
+            )
+    return EventCandidateOut(
+        id=candidate.id,
+        cluster_id=candidate.cluster_id,
+        title=candidate.title,
+        summary=candidate.summary,
+        event_type=candidate.event_type,
+        region=candidate.region,
+        asset_classes=candidate.asset_classes,
+        impact_direction=candidate.impact_direction,
+        regime_score=candidate.regime_score,
+        confidence=candidate.confidence,
+        evidence_article_ids=candidate.evidence_article_ids,
+        evidence_articles=evidence_articles,
+        status=candidate.status,
+        created_at=candidate.created_at,
+        updated_at=candidate.updated_at,
+    )
 
 
 events = APIRouter(prefix="/api/events", tags=["events"])

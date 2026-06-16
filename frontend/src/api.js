@@ -34,4 +34,7 @@ export const api = {
   signalCluster: (id) => request(`/signals/${id}`),
   eventTimeline: (params = {}) => request(`/events/timeline?${new URLSearchParams(params)}`),
   createEvent: (body) => request('/events', { method: 'POST', body: JSON.stringify(body) }),
+  eventCandidates: (params = {}) => request(`/event-candidates?${new URLSearchParams(params)}`),
+  confirmEventCandidate: (id) => request(`/event-candidates/${id}/confirm`, { method: 'POST' }),
+  dismissEventCandidate: (id) => request(`/event-candidates/${id}/dismiss`, { method: 'POST' }),
 }

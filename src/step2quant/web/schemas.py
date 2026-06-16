@@ -258,6 +258,12 @@ class EventTimelineGroup(BaseModel):
     events: list[MarketEventOut]
 
 
+class EventCandidateEvidenceArticleOut(BaseModel):
+    id: UUID
+    title: str
+    url: str
+
+
 class EventCandidateOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
@@ -271,6 +277,7 @@ class EventCandidateOut(BaseModel):
     regime_score: int
     confidence: str
     evidence_article_ids: list[str]
+    evidence_articles: list[EventCandidateEvidenceArticleOut] = []
     status: str
     created_at: datetime
     updated_at: datetime

@@ -10,6 +10,7 @@ import { RouterLink, RouterView } from 'vue-router'
         <RouterLink to="/">知识库</RouterLink>
         <RouterLink to="/signals">信号聚合</RouterLink>
         <RouterLink to="/events">结构事件</RouterLink>
+        <RouterLink to="/event-candidates">候选审核</RouterLink>
         <RouterLink to="/feed">每日动态</RouterLink>
       </nav>
     </header>

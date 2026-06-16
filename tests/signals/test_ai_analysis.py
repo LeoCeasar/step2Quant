@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from step2quant.core.models import Article, ArticleAnalysis, Source
+from step2quant.core.models import Article, ArticleAnalysis, ArticleAssetLink, Source
 from step2quant.signals.ai import (
     ARTICLE_ANALYSIS_JSON_SCHEMA,
     AIAnalysisError,
@@ -90,6 +90,34 @@ def test_ai_response_is_saved_as_article_analysis(session):
     assert analysis.final_signal_score == 8
     assert analysis.ai_model == "fake-model"
     assert analysis.prompt_version == "test-v1"
+
+
+def test_ai_analysis_creates_article_asset_links(session):
+    article, _source = _seed_article(session)
+    response = _ai_response()
+    response["asset_links"] = [
+        {
+            "symbol": "BTC",
+            "market": "CRYPTO",
+            "asset_class": "crypto",
+            "relationship": "underlying",
+            "direction_hint": "bullish",
+            "confidence": 0.9,
+        }
+    ]
+    client = FakeClient(response)
+
+    count = analyze_pending_articles(session, client, min_heuristic_score=0, limit=10)
+    session.commit()
+
+    link = session.query(ArticleAssetLink).filter_by(article_id=article.id).one()
+    assert count == 1
+    assert link.symbol == "BTC"
+    assert link.market == "CRYPTO"
+    assert link.asset_class == "crypto"
+    assert link.relationship == "underlying"
+    assert link.direction_hint == "bullish"
+    assert link.confidence == 0.9
 
 
 def test_low_heuristic_score_articles_are_skipped(session):

@@ -10,7 +10,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from step2quant.core.models import Article, ArticleAnalysis, Source
+from step2quant.core.models import Article, ArticleAnalysis, ArticleAssetLink, Source
 from step2quant.signals.prompts import (
     ARTICLE_ANALYSIS_INSTRUCTIONS,
     ARTICLE_ANALYSIS_PROMPT_VERSION,
@@ -77,6 +77,29 @@ ARTICLE_ANALYSIS_JSON_SCHEMA = {
         "entities": {"type": "array", "items": {"type": "string"}},
         "tickers": {"type": "array", "items": {"type": "string"}},
         "asset_classes": {"type": "array", "items": {"type": "string"}},
+        "asset_links": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "symbol": {"type": "string"},
+                    "market": {"type": "string"},
+                    "asset_class": {"type": "string"},
+                    "relationship": {"type": "string"},
+                    "direction_hint": {"type": "string"},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                },
+                "required": [
+                    "symbol",
+                    "market",
+                    "asset_class",
+                    "relationship",
+                    "direction_hint",
+                    "confidence",
+                ],
+            },
+        },
         "score_breakdown": {
             "type": "object",
             "additionalProperties": False,
@@ -134,6 +157,7 @@ def build_article_analysis_prompt(article: Article, source: Source, heuristic_sc
             "entities": "array",
             "tickers": "array",
             "asset_classes": "array",
+            "asset_links": "array of article-linked assets",
             "score_breakdown": "object",
             "final_signal_score": "integer 0-10",
             "confidence": "low|medium|high",
@@ -184,6 +208,7 @@ def parse_article_analysis_response(data: dict | str) -> dict:
         raise AIAnalysisError(f"AI response missing required fields: {', '.join(missing)}")
 
     data["final_signal_score"] = _clamp_score(data["final_signal_score"])
+    data["asset_links"] = data.get("asset_links") or []
     return data
 
 
@@ -273,9 +298,30 @@ def analyze_pending_articles(
                 prompt_version=prompt_version,
             )
         )
+        _persist_article_asset_links(s, article, parsed["asset_links"])
         article.ai_processed_at = datetime.now(UTC)
         processed += 1
     return processed
+
+
+def _persist_article_asset_links(s: Session, article: Article, asset_links: list[dict]) -> None:
+    for link in asset_links:
+        symbol = str(link.get("symbol", "")).strip().upper()
+        market = str(link.get("market", "")).strip().upper()
+        if not symbol or not market:
+            continue
+        s.add(
+            ArticleAssetLink(
+                article_id=article.id,
+                symbol=symbol,
+                market=market,
+                asset_class=link.get("asset_class"),
+                relationship=link.get("relationship"),
+                direction_hint=link.get("direction_hint"),
+                confidence=link.get("confidence"),
+                source="ai",
+            )
+        )
 
 
 def _clamp_score(value) -> int:

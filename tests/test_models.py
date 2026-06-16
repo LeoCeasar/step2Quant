@@ -233,3 +233,44 @@ def test_signal_cluster_tracks_representative_and_related_articles(postgresql):
             )
         )
         assert remaining_links == []
+
+
+def test_article_asset_links_persist(postgresql):
+    from sqlalchemy import select
+
+    from step2quant.core.models import ArticleAssetLink
+
+    url = f"postgresql+psycopg://{postgresql.info.user}:@{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        src = Source(slug="asset-source", name="Asset Source", adapter="rss")
+        s.add(src)
+        s.flush()
+        article = Article(
+            source_id=src.id,
+            external_id="asset-link-1",
+            url="https://example.com/asset-link-1",
+            title="SEC approves spot Bitcoin ETF",
+            published_at=datetime.now(UTC),
+        )
+        s.add(article)
+        s.flush()
+
+        link = ArticleAssetLink(
+            article_id=article.id,
+            symbol="BTC",
+            market="CRYPTO",
+            asset_class="crypto",
+            relationship="underlying",
+            direction_hint="bullish",
+            confidence=0.9,
+        )
+        s.add(link)
+        s.commit()
+
+        loaded = s.scalar(select(ArticleAssetLink).where(ArticleAssetLink.article_id == article.id))
+        assert loaded is not None
+        assert loaded.symbol == "BTC"
+        assert loaded.market == "CRYPTO"
+        assert loaded.confidence == 0.9

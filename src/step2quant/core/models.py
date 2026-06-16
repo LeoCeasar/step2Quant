@@ -159,6 +159,32 @@ class ArticleAnalysis(Base):
     )
 
 
+class ArticleAssetLink(Base):
+    __tablename__ = "article_asset_links"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    article_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("articles.id"), nullable=False
+    )
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    market: Mapped[str] = mapped_column(String(32), nullable=False)
+    asset_class: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    relationship: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    direction_hint: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(nullable=True)
+    source: Mapped[str] = mapped_column(String(32), default="ai", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    article = orm_relationship("Article")
+
+    __table_args__ = (
+        UniqueConstraint("article_id", "symbol", "market", name="uq_article_asset_symbol_market"),
+        Index("ix_article_asset_links_symbol_market", "symbol", "market"),
+        Index("ix_article_asset_links_article_id", "article_id"),
+    )
+
+
 class NewsCluster(Base):
     __tablename__ = "news_clusters"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

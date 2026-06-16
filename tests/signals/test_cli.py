@@ -3,13 +3,21 @@ from contextlib import contextmanager
 from click.testing import CliRunner
 
 from step2quant.core.config import AISettings, Settings
+from step2quant.core.models import PipelineRun
 from step2quant.signals import cli
 from step2quant.signals.ai import OpenAIResponsesClient
 
 
 @contextmanager
 def _fake_session_scope(_engine):
-    yield object()
+    class FakeSession:
+        def add(self, _value):
+            pass
+
+        def flush(self):
+            pass
+
+    yield FakeSession()
 
 
 def test_score_pending_command(monkeypatch):
@@ -74,6 +82,43 @@ def test_run_pipeline_command_executes_score_analyze_and_cluster(monkeypatch):
     assert result.exit_code == 0
     assert calls == [("score", 20), ("analyze", 20), ("rebuild", None)]
     assert "scored 3, analyzed 2, created 1 clusters" in result.output
+
+
+def test_run_pipeline_records_pipeline_run(monkeypatch):
+    class FakeSession:
+        def __init__(self):
+            self.added = []
+
+        def add(self, value):
+            self.added.append(value)
+
+        def flush(self):
+            pass
+
+    fake_session = FakeSession()
+
+    @contextmanager
+    def fake_scope(_engine):
+        yield fake_session
+
+    monkeypatch.setattr(cli, "create_engine_from_url", lambda _url: object())
+    monkeypatch.setattr(cli, "session_scope", fake_scope)
+    monkeypatch.setattr(cli, "_configured_ai_client", lambda _settings: object())
+    monkeypatch.setattr(cli, "score_pending_articles", lambda _s, limit: 3)
+    monkeypatch.setattr(cli, "analyze_pending_articles", lambda _s, _client, **_kwargs: 2)
+    monkeypatch.setattr(cli, "rebuild_clusters", lambda _s, since=None: 1)
+
+    result = CliRunner().invoke(cli.main, ["run-pipeline", "--limit", "20"])
+
+    assert result.exit_code == 0
+    run = next(item for item in fake_session.added if isinstance(item, PipelineRun))
+    assert run.run_type == "signals"
+    assert run.status == "success"
+    assert run.scored_count == 3
+    assert run.analyzed_count == 2
+    assert run.cluster_count == 1
+    assert run.started_at is not None
+    assert run.finished_at is not None
 
 
 def test_configured_ai_client_uses_openai_responses_settings():

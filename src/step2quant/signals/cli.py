@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import click
 
 from step2quant.core.config import load_settings
 from step2quant.core.db import create_engine_from_url, session_scope
+from step2quant.core.models import PipelineRun
 from step2quant.signals.aggregation import rebuild_clusters
 from step2quant.signals.ai import OpenAIResponsesClient, analyze_pending_articles
 from step2quant.signals.scoring import score_pending_articles
@@ -57,16 +60,43 @@ def run_pipeline(limit: int) -> None:
     settings = load_settings()
     client = _configured_ai_client(settings)
     engine = create_engine_from_url(settings.db_url)
+    failure: Exception | None = None
     with session_scope(engine) as s:
-        scored = score_pending_articles(s, limit=limit)
-        analyzed = analyze_pending_articles(
-            s,
-            client,
-            min_heuristic_score=settings.ai.min_heuristic_score,
-            limit=limit,
-            model=settings.ai.model or None,
+        run = PipelineRun(
+            run_type="signals",
+            status="running",
+            scored_count=0,
+            analyzed_count=0,
+            cluster_count=0,
+            started_at=datetime.now(UTC),
         )
-        clusters = rebuild_clusters(s)
+        s.add(run)
+        s.flush()
+        try:
+            scored = score_pending_articles(s, limit=limit)
+            analyzed = analyze_pending_articles(
+                s,
+                client,
+                min_heuristic_score=settings.ai.min_heuristic_score,
+                limit=limit,
+                model=settings.ai.model or None,
+            )
+            clusters = rebuild_clusters(s)
+            run.status = "success"
+            run.scored_count = scored
+            run.analyzed_count = analyzed
+            run.cluster_count = clusters
+        except Exception as exc:  # pragma: no cover - exercised via Click integration tests later.
+            failure = exc
+            run.status = "failed"
+            run.error = str(exc)
+            scored = run.scored_count
+            analyzed = run.analyzed_count
+            clusters = run.cluster_count
+        finally:
+            run.finished_at = datetime.now(UTC)
+    if failure is not None:
+        raise click.ClickException(str(failure))
     click.echo(f"scored {scored}, analyzed {analyzed}, created {clusters} clusters")
 
 

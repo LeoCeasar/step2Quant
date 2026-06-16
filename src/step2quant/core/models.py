@@ -254,6 +254,24 @@ class DigestRun(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class PipelineRun(Base):
+    __tablename__ = "pipeline_runs"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    run_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    scored_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    analyzed_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    cluster_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_pipeline_runs_started_at", "started_at"),
+        Index("ix_pipeline_runs_status", "status"),
+    )
+
+
 class KnowledgeDomain(Base):
     __tablename__ = "knowledge_domains"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

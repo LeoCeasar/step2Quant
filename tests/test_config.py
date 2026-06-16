@@ -8,10 +8,18 @@ def _isolate_from_project_secrets(tmp_path, monkeypatch):
     """Run every test in tmp_path so Pydantic Settings can't pick up the real
     config/secrets.env from the project root. Tests set their own env explicitly."""
     monkeypatch.chdir(tmp_path)
-    for key in ("STEP2QUANT_DB_URL", "STEP2QUANT_SMTP_HOST", "STEP2QUANT_SMTP_PORT",
-                "STEP2QUANT_SMTP_USER", "STEP2QUANT_SMTP_PASS",
-                "STEP2QUANT_SMTP_FROM", "STEP2QUANT_SMTP_TO",
-                "STEP2QUANT_SMTP_SUBJECT_TEMPLATE"):
+    for key in (
+        "STEP2QUANT_DB_URL",
+        "STEP2QUANT_SMTP_HOST",
+        "STEP2QUANT_SMTP_PORT",
+        "STEP2QUANT_SMTP_USER",
+        "STEP2QUANT_SMTP_PASS",
+        "STEP2QUANT_SMTP_FROM",
+        "STEP2QUANT_SMTP_TO",
+        "STEP2QUANT_SMTP_SUBJECT_TEMPLATE",
+        "STEP2QUANT_OPENAI_API_KEY",
+        "STEP2QUANT_AI_BASE_URL",
+    ):
         monkeypatch.delenv(key, raising=False)
 
 
@@ -119,3 +127,22 @@ def test_load_settings_rejects_non_mapping_root(tmp_path):
     settings_file.write_text("- just a list\n- of items")
     with pytest.raises(ValueError, match="mapping at root"):
         load_settings(settings_file)
+
+
+def test_load_settings_reads_ai_runtime_env(tmp_path, monkeypatch):
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("""
+ai:
+  enabled: true
+  model: gpt-test
+  min_heuristic_score: 6
+""")
+    monkeypatch.setenv("STEP2QUANT_OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("STEP2QUANT_AI_BASE_URL", "https://api.example.com/v1")
+
+    s = load_settings(settings_file)
+
+    assert s.ai.enabled is True
+    assert s.ai.model == "gpt-test"
+    assert s.ai.api_key == "sk-test"
+    assert s.ai.base_url == "https://api.example.com/v1"

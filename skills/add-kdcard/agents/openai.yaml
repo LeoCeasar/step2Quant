@@ -1,0 +1,4 @@
+interface:
+  display_name: "Add Knowledge Card"
+  short_description: "Research and add step2Quant knowledge cards"
+  default_prompt: "Use $add-kdcard to research a quant concept and prepare a confirmed knowledge-card import."

@@ -36,11 +36,25 @@ def sync_sources_from_yaml(engine: Engine, yaml_path: Path) -> None:
                 s.add(Source(
                     slug=d.slug, name=d.name, adapter=d.adapter,
                     enabled=d.enabled,
+                    source_type=d.source_type,
+                    region=d.region,
+                    asset_scope=d.asset_scope,
+                    reliability_weight=d.reliability_weight,
+                    legal_mode=d.legal_mode,
+                    priority=d.priority,
+                    poll_interval_minutes=d.poll_interval_minutes,
                 ))
             else:
                 existing.name = d.name
                 existing.adapter = d.adapter
                 existing.enabled = d.enabled
+                existing.source_type = d.source_type
+                existing.region = d.region
+                existing.asset_scope = d.asset_scope
+                existing.reliability_weight = d.reliability_weight
+                existing.legal_mode = d.legal_mode
+                existing.priority = d.priority
+                existing.poll_interval_minutes = d.poll_interval_minutes
 
 
 log = structlog.get_logger()

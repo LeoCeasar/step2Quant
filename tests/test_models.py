@@ -112,3 +112,124 @@ def test_card_topic_slug_unique(postgresql):
         s.add(KnowledgeCard(topic_id=topic.id, slug="x", title="B", body_md="b"))
         with pytest.raises(IntegrityError):
             s.commit()
+
+
+def test_market_event_assets_persist(postgresql):
+    from datetime import date
+
+    from step2quant.core.models import EventAsset, MarketEvent
+
+    url = f"postgresql+psycopg://{postgresql.info.user}:@{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        event = MarketEvent(
+            event_date=date(2024, 1, 10),
+            end_date=date(2024, 1, 12),
+            title="ETF approved",
+            summary="A structural catalyst.",
+            asset_classes=["crypto", "us_equity"],
+            source_urls=["https://www.sec.gov/"],
+        )
+        event.assets = [
+            EventAsset(symbol="BTC", market="CRYPTO", asset_name="Bitcoin"),
+            EventAsset(symbol="COIN", market="US", asset_name="Coinbase"),
+        ]
+        s.add(event)
+        s.commit()
+
+        assert event.id is not None
+        assert event.event_date == date(2024, 1, 10)
+        assert [asset.symbol for asset in event.assets] == ["BTC", "COIN"]
+
+
+def test_signal_cluster_tracks_representative_and_related_articles(postgresql):
+    from sqlalchemy import select
+
+    from step2quant.core.models import ArticleAnalysis, NewsCluster, NewsClusterArticle
+
+    url = f"postgresql+psycopg://{postgresql.info.user}:@{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        src = Source(slug="signals", name="Signal Source", adapter="rss")
+        s.add(src)
+        s.flush()
+        articles = [
+            Article(
+                source_id=src.id,
+                external_id=f"sig-{idx}",
+                url=f"https://example.com/sig-{idx}",
+                title=f"Bitcoin ETF approval update {idx}",
+                published_at=datetime(2024, 1, 10, 8 + idx, tzinfo=UTC),
+            )
+            for idx in range(3)
+        ]
+        s.add_all(articles)
+        s.flush()
+        for idx, article in enumerate(articles):
+            s.add(
+                ArticleAnalysis(
+                    article_id=article.id,
+                    language="en",
+                    title_zh=f"比特币 ETF 批准更新 {idx}",
+                    category="crypto_regulation",
+                    tickers=["BTC"],
+                    asset_classes=["crypto"],
+                    source_reliability_score=7 + idx,
+                    final_signal_score=6 + idx,
+                )
+            )
+        cluster = NewsCluster(
+            cluster_key="crypto_regulation:btc:2024-01-10",
+            title="比特币 ETF 批准更新 2",
+            summary_zh="多家媒体报道同一 ETF 批准事件。",
+            category="crypto_regulation",
+            tickers=["BTC"],
+            asset_classes=["crypto"],
+            representative_article_id=articles[2].id,
+            final_signal_score=8,
+            article_count=3,
+            source_count=1,
+            first_seen_at=articles[0].published_at,
+            last_seen_at=articles[2].published_at,
+        )
+        cluster.articles = [
+            NewsClusterArticle(
+                article_id=article.id,
+                similarity_score=95,
+                is_representative=article.id == articles[2].id,
+            )
+            for article in articles
+        ]
+        s.add(cluster)
+        s.commit()
+
+        representative_links = list(
+            s.scalars(
+                select(NewsClusterArticle).where(
+                    NewsClusterArticle.cluster_id == cluster.id,
+                    NewsClusterArticle.is_representative.is_(True),
+                )
+            )
+        )
+        related_links = list(
+            s.scalars(
+                select(NewsClusterArticle).where(
+                    NewsClusterArticle.cluster_id == cluster.id,
+                    NewsClusterArticle.is_representative.is_(False),
+                )
+            )
+        )
+        assert [link.article_id for link in representative_links] == [articles[2].id]
+        assert {link.article_id for link in related_links} == {articles[0].id, articles[1].id}
+
+        s.delete(cluster)
+        s.commit()
+
+        remaining_links = list(
+            s.scalars(
+                select(NewsClusterArticle).where(NewsClusterArticle.cluster_id == cluster.id)
+            )
+        )
+        assert remaining_links == []

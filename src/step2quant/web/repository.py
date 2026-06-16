@@ -1,208 +1,30 @@
-"""Pure SQLAlchemy queries for the web console. No business logic, no HTTP."""
+"""Pure SQLAlchemy queries for the web console. No HTTP."""
 from __future__ import annotations
 
 from datetime import date, datetime, time
-from uuid import UUID
 
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
 from step2quant.core.models import (
     Article,
-    Backtest,
-    CardArticleLink,
-    KnowledgeCard,
-    KnowledgeDomain,
-    KnowledgeTopic,
+    ArticleAnalysis,
+    EventAsset,
+    EventCandidate,
+    MarketEvent,
+    NewsCluster,
+    NewsClusterArticle,
     Source,
 )
 
-# --- domains ---
-
-def list_domains(s: Session) -> list[KnowledgeDomain]:
-    return list(
-        s.scalars(
-            select(KnowledgeDomain).order_by(KnowledgeDomain.sort_order, KnowledgeDomain.name)
-        )
-    )
-
-
-def get_domain(s: Session, domain_id: UUID) -> KnowledgeDomain | None:
-    return s.get(KnowledgeDomain, domain_id)
-
-
-def get_domain_by_slug(s: Session, slug: str) -> KnowledgeDomain | None:
-    return s.scalars(select(KnowledgeDomain).where(KnowledgeDomain.slug == slug)).first()
-
-
-def create_domain(
-    s: Session, *, slug: str, name: str, description: str | None, sort_order: int
-) -> KnowledgeDomain:
-    d = KnowledgeDomain(slug=slug, name=name, description=description, sort_order=sort_order)
-    s.add(d)
-    return d
-
-
-def delete_domain(s: Session, domain_id: UUID) -> None:
-    d = s.get(KnowledgeDomain, domain_id)
-    if d is not None:
-        s.delete(d)
-
-
-# --- topics ---
-
-def list_topics_for_domain(s: Session, domain_id: UUID) -> list[KnowledgeTopic]:
-    return list(
-        s.scalars(
-            select(KnowledgeTopic)
-            .where(KnowledgeTopic.domain_id == domain_id)
-            .order_by(KnowledgeTopic.sort_order, KnowledgeTopic.name)
-        )
-    )
-
-
-def get_topic(s: Session, topic_id: UUID) -> KnowledgeTopic | None:
-    return s.get(KnowledgeTopic, topic_id)
-
-
-def create_topic(
-    s: Session,
-    *,
-    domain_id: UUID,
-    slug: str,
-    name: str,
-    description: str | None,
-    sort_order: int,
-) -> KnowledgeTopic:
-    t = KnowledgeTopic(
-        domain_id=domain_id, slug=slug, name=name, description=description, sort_order=sort_order
-    )
-    s.add(t)
-    return t
-
-
-def delete_topic(s: Session, topic_id: UUID) -> None:
-    t = s.get(KnowledgeTopic, topic_id)
-    if t is not None:
-        s.delete(t)
-
-
-# --- cards ---
-
-def list_cards_for_topic(s: Session, topic_id: UUID) -> list[KnowledgeCard]:
-    return list(
-        s.scalars(
-            select(KnowledgeCard)
-            .where(KnowledgeCard.topic_id == topic_id)
-            .order_by(KnowledgeCard.sort_order, KnowledgeCard.title)
-        )
-    )
-
-
-def get_card(s: Session, card_id: UUID) -> KnowledgeCard | None:
-    return s.get(KnowledgeCard, card_id)
-
-
-def create_card(
-    s: Session,
-    *,
-    topic_id: UUID,
-    slug: str,
-    title: str,
-    body_md: str,
-    card_type: str,
-    structured: dict,
-    sort_order: int,
-) -> KnowledgeCard:
-    c = KnowledgeCard(
-        topic_id=topic_id,
-        slug=slug,
-        title=title,
-        body_md=body_md,
-        card_type=card_type,
-        structured=structured,
-        sort_order=sort_order,
-    )
-    s.add(c)
-    return c
-
-
-def delete_card(s: Session, card_id: UUID) -> None:
-    c = s.get(KnowledgeCard, card_id)
-    if c is not None:
-        s.delete(c)
-
-
-def search_cards(s: Session, q: str) -> list[KnowledgeCard]:
-    like = f"%{q}%"
-    return list(
-        s.scalars(
-            select(KnowledgeCard)
-            .where(or_(KnowledgeCard.title.ilike(like), KnowledgeCard.body_md.ilike(like)))
-            .order_by(KnowledgeCard.title)
-        )
-    )
-
-
-# --- card <-> article links ---
-
-def add_article_link(s: Session, *, card_id: UUID, article_id: UUID, note: str | None) -> None:
-    s.add(CardArticleLink(card_id=card_id, article_id=article_id, note=note))
-
-
-def remove_article_link(s: Session, *, card_id: UUID, article_id: UUID) -> None:
-    link = s.get(CardArticleLink, {"card_id": card_id, "article_id": article_id})
-    if link is not None:
-        s.delete(link)
-
-
-def list_article_links(s: Session, card_id: UUID) -> list[Article]:
-    return list(
-        s.scalars(
-            select(Article)
-            .join(CardArticleLink, CardArticleLink.article_id == Article.id)
-            .where(CardArticleLink.card_id == card_id)
-            .order_by(Article.published_at.desc().nullslast())
-        )
-    )
-
-
-# --- card <-> strategy ---
-
-def set_card_strategy(s: Session, card_id: UUID, strategy_id: UUID | None) -> None:
-    c = s.get(KnowledgeCard, card_id)
-    if c is not None:
-        c.strategy_id = strategy_id
-
-
-def list_backtests_for_strategy(s: Session, strategy_id: UUID) -> list[Backtest]:
-    return list(
-        s.scalars(
-            select(Backtest)
-            .where(Backtest.strategy_id == strategy_id)
-            .order_by(Backtest.ran_at.desc())
-        )
-    )
-
-
-# --- feed (read-only) ---
 
 def list_sources(s: Session) -> list[Source]:
     return list(s.scalars(select(Source).order_by(Source.name)))
 
 
-def get_article(s: Session, article_id: UUID) -> Article | None:
-    return s.get(Article, article_id)
-
-
 def list_articles(
-    s: Session,
-    *,
-    on_date: date | None,
-    source_slug: str | None,
-    q: str | None,
-    limit: int,
-    offset: int,
+    s: Session, *, on_date: date | None, source_slug: str | None, q: str | None,
+    limit: int, offset: int,
 ) -> list[Article]:
     stmt = select(Article)
     if on_date is not None:
@@ -216,3 +38,227 @@ def list_articles(
     stmt = stmt.order_by(Article.published_at.desc().nullslast(), Article.fetched_at.desc())
     stmt = stmt.limit(limit).offset(offset)
     return list(s.scalars(stmt))
+
+
+def list_signal_clusters(
+    s: Session,
+    *,
+    min_score: int | None,
+    category: str | None,
+    asset_class: str | None,
+    ticker: str | None,
+    regime_candidate: bool | None,
+    limit: int,
+    offset: int,
+) -> list[NewsCluster]:
+    stmt = (
+        select(NewsCluster)
+        .options(selectinload(NewsCluster.representative_article).selectinload(Article.source))
+        .outerjoin(
+            ArticleAnalysis,
+            ArticleAnalysis.article_id == NewsCluster.representative_article_id,
+        )
+    )
+    if min_score is not None:
+        stmt = stmt.where(NewsCluster.final_signal_score >= min_score)
+    if category:
+        stmt = stmt.where(NewsCluster.category == category)
+    if asset_class:
+        stmt = stmt.where(NewsCluster.asset_classes.contains([asset_class]))
+    if ticker:
+        stmt = stmt.where(NewsCluster.tickers.contains([ticker.upper()]))
+    if regime_candidate is not None:
+        stmt = stmt.where(ArticleAnalysis.regime_candidate.is_(regime_candidate))
+    stmt = stmt.order_by(
+        NewsCluster.final_signal_score.desc(),
+        NewsCluster.last_seen_at.desc(),
+    )
+    stmt = stmt.limit(limit).offset(offset)
+    return list(s.scalars(stmt))
+
+
+def get_signal_cluster(s: Session, cluster_id) -> NewsCluster | None:
+    return s.scalars(
+        select(NewsCluster)
+        .options(selectinload(NewsCluster.representative_article).selectinload(Article.source))
+        .where(NewsCluster.id == cluster_id)
+    ).first()
+
+
+def get_article_analysis(s: Session, article_id) -> ArticleAnalysis | None:
+    return s.scalars(
+        select(ArticleAnalysis).where(ArticleAnalysis.article_id == article_id)
+    ).first()
+
+
+def get_article_analyses(s: Session, article_ids) -> dict:
+    ids = [article_id for article_id in article_ids if article_id is not None]
+    if not ids:
+        return {}
+    rows = s.scalars(select(ArticleAnalysis).where(ArticleAnalysis.article_id.in_(ids)))
+    return {row.article_id: row for row in rows}
+
+
+def list_cluster_related_articles(
+    s: Session, cluster_id, representative_article_id
+) -> list[Article]:
+    stmt = (
+        select(Article)
+        .join(NewsClusterArticle, NewsClusterArticle.article_id == Article.id)
+        .options(selectinload(Article.source))
+        .where(NewsClusterArticle.cluster_id == cluster_id)
+    )
+    if representative_article_id is not None:
+        stmt = stmt.where(Article.id != representative_article_id)
+    stmt = stmt.order_by(Article.published_at.desc().nullslast(), Article.fetched_at.desc())
+    return list(s.scalars(stmt))
+
+
+def create_market_event(s: Session, payload) -> MarketEvent:
+    event = MarketEvent(
+        event_date=payload.event_date,
+        end_date=payload.end_date,
+        title=payload.title,
+        summary=payload.summary,
+        event_type=payload.event_type,
+        region=payload.region,
+        asset_classes=payload.asset_classes,
+        impact_direction=payload.impact_direction,
+        regime_score=payload.regime_score,
+        confidence=payload.confidence,
+        status=payload.status,
+        source_urls=payload.source_urls,
+        notes=payload.notes,
+    )
+    event.assets = [
+        EventAsset(
+            symbol=asset.symbol,
+            market=asset.market,
+            asset_name=asset.asset_name,
+            asset_class=asset.asset_class,
+            relationship=asset.relationship,
+            metrics=asset.metrics,
+        )
+        for asset in payload.assets
+    ]
+    s.add(event)
+    return event
+
+
+def get_market_event(s: Session, event_id) -> MarketEvent | None:
+    return s.scalars(
+        select(MarketEvent)
+        .options(selectinload(MarketEvent.assets))
+        .where(MarketEvent.id == event_id)
+    ).first()
+
+
+def list_market_events(
+    s: Session,
+    *,
+    asset_class: str | None,
+    event_type: str | None,
+    status: str | None,
+    min_regime_score: int | None,
+    short_window_only: bool,
+    max_window_days: int,
+    limit: int,
+) -> list[MarketEvent]:
+    stmt = select(MarketEvent).options(selectinload(MarketEvent.assets))
+    if asset_class:
+        stmt = stmt.where(MarketEvent.asset_classes.contains([asset_class]))
+    if event_type:
+        stmt = stmt.where(MarketEvent.event_type == event_type)
+    if status:
+        stmt = stmt.where(MarketEvent.status == status)
+    if min_regime_score is not None:
+        stmt = stmt.where(MarketEvent.regime_score >= min_regime_score)
+    stmt = stmt.order_by(MarketEvent.event_date.desc(), MarketEvent.created_at.desc()).limit(limit)
+    rows = list(s.scalars(stmt))
+    if short_window_only:
+        rows = [event for event in rows if event_window_days(event) <= max_window_days]
+    return rows
+
+
+def event_window_days(event: MarketEvent) -> int:
+    end_date = event.end_date or event.event_date
+    return max((end_date - event.event_date).days + 1, 1)
+
+
+def create_event_candidate_from_cluster(s: Session, cluster_id) -> EventCandidate | None:
+    cluster = get_signal_cluster(s, cluster_id)
+    if cluster is None:
+        return None
+    evidence = [
+        str(article.id)
+        for article in list_cluster_related_articles(s, cluster.id, None)
+    ]
+    score = min(max(round(cluster.final_signal_score / 2), 0), 5)
+    candidate = EventCandidate(
+        cluster_id=cluster.id,
+        title=cluster.title,
+        summary=cluster.summary_zh or cluster.title,
+        event_type=cluster.category,
+        asset_classes=cluster.asset_classes,
+        impact_direction="unknown",
+        regime_score=score,
+        confidence="medium" if cluster.final_signal_score < 8 else "high",
+        evidence_article_ids=evidence,
+        status="candidate",
+    )
+    s.add(candidate)
+    return candidate
+
+
+def list_event_candidates(s: Session, *, status: str | None = None) -> list[EventCandidate]:
+    stmt = select(EventCandidate)
+    if status:
+        stmt = stmt.where(EventCandidate.status == status)
+    stmt = stmt.order_by(EventCandidate.created_at.desc())
+    return list(s.scalars(stmt))
+
+
+def get_event_candidate(s: Session, candidate_id) -> EventCandidate | None:
+    return s.get(EventCandidate, candidate_id)
+
+
+def dismiss_event_candidate(s: Session, candidate_id) -> EventCandidate | None:
+    candidate = get_event_candidate(s, candidate_id)
+    if candidate is None:
+        return None
+    candidate.status = "dismissed"
+    return candidate
+
+
+def confirm_event_candidate(s: Session, candidate_id) -> tuple[EventCandidate, MarketEvent] | None:
+    candidate = get_event_candidate(s, candidate_id)
+    if candidate is None:
+        return None
+    cluster = get_signal_cluster(s, candidate.cluster_id)
+    event_date = (cluster.first_seen_at if cluster is not None else candidate.created_at).date()
+    event = MarketEvent(
+        event_date=event_date,
+        title=candidate.title,
+        summary=candidate.summary,
+        event_type=candidate.event_type,
+        region=candidate.region,
+        asset_classes=candidate.asset_classes,
+        impact_direction=candidate.impact_direction,
+        regime_score=candidate.regime_score,
+        confidence=candidate.confidence,
+        status="confirmed",
+        source_urls=_source_urls_for_candidate(s, candidate),
+        notes=f"Confirmed from event candidate {candidate.id}",
+    )
+    s.add(event)
+    candidate.status = "confirmed"
+    return candidate, event
+
+
+def _source_urls_for_candidate(s: Session, candidate: EventCandidate) -> list[str]:
+    urls = []
+    for article_id in candidate.evidence_article_ids:
+        article = s.get(Article, article_id)
+        if article is not None:
+            urls.append(article.url)
+    return urls

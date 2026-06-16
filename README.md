@@ -128,6 +128,38 @@ Knowledge taxonomy is three levels: domain → topic → card. Cards carry Markd
 structured JSON (for strategy cards), can cite collected articles, and can link to a `strategies` row
 to display its backtests read-only.
 
+## Knowledge CLI
+
+Author the knowledge base from the command line (`step2quant-knowledge`, reads
+`STEP2QUANT_DB_URL`).
+
+```bash
+# Batch import a Markdown tree (idempotent upsert; never deletes)
+uv run step2quant-knowledge import knowledge/
+uv run step2quant-knowledge export knowledge/
+
+# Single-add + listing
+uv run step2quant-knowledge domain add --name 量化基础
+uv run step2quant-knowledge topic  add --domain 量化基础 --name 因子模型
+uv run step2quant-knowledge card   add --domain 量化基础 --topic 因子模型 --title 动量因子 --body-file note.md
+uv run step2quant-knowledge type   add --slug concept --name Concept
+uv run step2quant-knowledge card   list --domain 量化基础 --topic 因子模型
+```
+
+Markdown tree layout: directories are the taxonomy, one `.md` per card.
+
+```text
+knowledge/
+  量化基础/            # domain  (optional _domain.yaml: name/slug/description/sort_order)
+    因子模型/          # topic   (optional _topic.yaml)
+      动量因子.md       # card: YAML frontmatter + Markdown body
+```
+
+Card frontmatter supports `title`, `slug`, `card_type`, `structured`, and `sort_order`.
+`card_type` must already exist; run `type add` first. `import` fails fast on an unknown type.
+Card bodies are Markdown text; absolute-URL images render in the web console, local file attachments
+are out of scope.
+
 ## Architecture
 
 See `docs/superpowers/specs/2026-06-01-subscription-module-design.md` for the full design.

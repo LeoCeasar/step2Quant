@@ -1,8 +1,9 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
+    Date,
     DateTime,
     Enum,
     ForeignKey,
@@ -14,7 +15,8 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import relationship as orm_relationship
 
 
 class Base(DeclarativeBase):
@@ -28,6 +30,13 @@ class Source(Base):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     adapter: Mapped[str] = mapped_column(String(32), nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    source_type: Mapped[str] = mapped_column(String(64), default="other", nullable=False)
+    region: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    asset_scope: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    reliability_weight: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    legal_mode: Mapped[str] = mapped_column(String(32), default="metadata", nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, default=50, nullable=False)
+    poll_interval_minutes: Mapped[int] = mapped_column(Integer, default=1440, nullable=False)
     prefers_browser: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -99,7 +108,7 @@ class Article(Base):
         UUID(as_uuid=True), ForeignKey("reports.id"), nullable=True
     )
 
-    source = relationship("Source")
+    source = orm_relationship("Source")
 
     __table_args__ = (
         UniqueConstraint("source_id", "external_id", name="uq_article_source_external"),
@@ -107,6 +116,102 @@ class Article(Base):
               postgresql_where="digest_sent_at IS NULL"),
         Index("ix_articles_source_published", "source_id", "published_at"),
     )
+
+
+class ArticleAnalysis(Base):
+    __tablename__ = "article_analyses"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    article_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("articles.id"), unique=True, nullable=False
+    )
+    language: Mapped[str] = mapped_column(String(16), default="unknown", nullable=False)
+    title_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str] = mapped_column(String(64), default="other", nullable=False)
+    entities: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    tickers: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    asset_classes: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    source_reliability_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    market_sensitivity_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    novelty_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    persistence_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    cross_source_confirmation_score: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+    asset_relevance_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    timeliness_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    final_signal_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    confidence: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    reasoning_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    score_breakdown: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    regime_candidate: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    ai_model: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    analyzed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    article = orm_relationship("Article")
+
+    __table_args__ = (
+        Index("ix_article_analyses_final_signal_score", "final_signal_score"),
+        Index("ix_article_analyses_regime_candidate", "regime_candidate"),
+    )
+
+
+class NewsCluster(Base):
+    __tablename__ = "news_clusters"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    cluster_key: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    summary_zh: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str] = mapped_column(String(64), default="other", nullable=False)
+    asset_classes: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    tickers: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    representative_article_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("articles.id"), nullable=True
+    )
+    final_signal_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    article_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    source_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    representative_article = orm_relationship("Article", foreign_keys=[representative_article_id])
+    articles = orm_relationship(
+        "NewsClusterArticle", cascade="all, delete-orphan", back_populates="cluster"
+    )
+
+    __table_args__ = (
+        Index("ix_news_clusters_final_signal_score", "final_signal_score"),
+        Index("ix_news_clusters_last_seen_at", "last_seen_at"),
+        Index("ix_news_clusters_status", "status"),
+    )
+
+
+class NewsClusterArticle(Base):
+    __tablename__ = "news_cluster_articles"
+    cluster_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("news_clusters.id"), primary_key=True
+    )
+    article_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("articles.id"), primary_key=True
+    )
+    similarity_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_representative: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    cluster = orm_relationship("NewsCluster", back_populates="articles")
+    article = orm_relationship("Article")
 
 
 class DigestRun(Base):
@@ -153,6 +258,18 @@ class KnowledgeTopic(Base):
     )
 
 
+class KnowledgeCardType(Base):
+    __tablename__ = "knowledge_card_types"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    slug: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class KnowledgeCard(Base):
     __tablename__ = "knowledge_cards"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -162,9 +279,7 @@ class KnowledgeCard(Base):
     slug: Mapped[str] = mapped_column(String(64), nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     body_md: Mapped[str] = mapped_column(Text, nullable=False)
-    card_type: Mapped[str] = mapped_column(
-        Enum("basic", "strategy", name="card_type"), default="basic", nullable=False
-    )
+    card_type: Mapped[str] = mapped_column(String(64), default="basic", nullable=False)
     structured: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
     strategy_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("strategies.id"), nullable=True
@@ -190,3 +305,85 @@ class CardArticleLink(Base):
         UUID(as_uuid=True), ForeignKey("articles.id"), primary_key=True
     )
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class MarketEvent(Base):
+    __tablename__ = "market_events"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), default="other", nullable=False)
+    region: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    asset_classes: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    impact_direction: Mapped[str] = mapped_column(String(32), default="unknown", nullable=False)
+    regime_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    confidence: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="candidate", nullable=False)
+    source_urls: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    assets = orm_relationship("EventAsset", cascade="all, delete-orphan", back_populates="event")
+
+    __table_args__ = (
+        Index("ix_market_events_event_date", "event_date"),
+        Index("ix_market_events_status_score", "status", "regime_score"),
+    )
+
+
+class EventAsset(Base):
+    __tablename__ = "event_assets"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("market_events.id"), nullable=False
+    )
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    market: Mapped[str] = mapped_column(String(32), nullable=False)
+    asset_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    asset_class: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    relationship: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    metrics: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+
+    event = orm_relationship("MarketEvent", back_populates="assets")
+
+    __table_args__ = (
+        UniqueConstraint("event_id", "symbol", "market", name="uq_event_asset_symbol_market"),
+    )
+
+
+class EventCandidate(Base):
+    __tablename__ = "event_candidates"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    cluster_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("news_clusters.id"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), default="other", nullable=False)
+    region: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    asset_classes: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    impact_direction: Mapped[str] = mapped_column(String(32), default="unknown", nullable=False)
+    regime_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    confidence: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    evidence_article_ids: Mapped[list] = mapped_column(JSONB, default=list, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="candidate", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    cluster = orm_relationship("NewsCluster")
+
+    __table_args__ = (
+        Index("ix_event_candidates_status", "status"),
+        Index("ix_event_candidates_cluster_id", "cluster_id"),
+    )

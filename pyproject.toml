@@ -28,6 +28,9 @@ dependencies = [
 step2quant-collector = "step2quant.pipeline.collector:main"
 step2quant-notifier  = "step2quant.pipeline.notifier:main"
 step2quant-web       = "step2quant.web.__main__:main"
+step2quant-knowledge = "step2quant.knowledge.cli:main"
+step2quant-events    = "step2quant.events.__main__:main"
+step2quant-signals   = "step2quant.signals.cli:main"
 
 [dependency-groups]
 dev = [

@@ -16,8 +16,10 @@ const form = ref({
 })
 const structuredText = ref('{}')
 const error = ref('')
+const cardTypes = ref([])
 
 onMounted(async () => {
+  cardTypes.value = await api.cardTypes()
   if (props.id) {
     const c = await api.getCard(props.id)
     form.value = { topic_id: c.topic_id, title: c.title, body_md: c.body_md, card_type: c.card_type, structured: c.structured }
@@ -57,7 +59,9 @@ async function save() {
     <label>主题 ID<input v-model="form.topic_id" :disabled="!!id" /></label>
     <label>标题<input v-model="form.title" /></label>
     <label>类型
-      <select v-model="form.card_type"><option value="basic">basic</option><option value="strategy">strategy</option></select>
+      <select v-model="form.card_type">
+        <option v-for="t in cardTypes" :key="t.slug" :value="t.slug">{{ t.name }}</option>
+      </select>
     </label>
     <label>正文 (Markdown)<textarea v-model="form.body_md" rows="12"></textarea></label>
     <label v-if="form.card_type === 'strategy'">结构化字段 (JSON)<textarea v-model="structuredText" rows="6"></textarea></label>

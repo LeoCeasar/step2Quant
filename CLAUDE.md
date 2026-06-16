@@ -9,6 +9,8 @@ Personal pipeline: trading ideas → executable strategies. Postgres-backed, Pyt
 - `src/step2quant/pipeline/` — batch jobs (`collector`, `notifier`). **Pipeline modules never import
   each other**; they communicate only through Postgres columns on `articles`.
 - `src/step2quant/adapters/`, `fetching/` — source adapters and HTTP/browser fetchers.
+- `src/step2quant/knowledge/` — shared knowledge-base domain: repository, service, errors,
+  and the `step2quant-knowledge` CLI. Depends on `core/` only.
 - `src/step2quant/web/` — interactive console (FastAPI JSON API + Vue SPA). Routers: `knowledge`
   (CRUD) and `feed` (read-only over `articles`/`sources`).
 - `frontend/` — Vue 3 + Vite SPA, built to `frontend/dist/` and served by FastAPI in production.
@@ -16,7 +18,9 @@ Personal pipeline: trading ideas → executable strategies. Postgres-backed, Pyt
 ## Coupling rules (must hold)
 
 - `pipeline/*.py` must not import each other. Shared code lives in `core/`.
-- The web layer (`web/`) imports `core/` only — never `pipeline/`, and vice versa.
+- `knowledge/` imports `core/` only. Both `web/` and the knowledge CLI import `core/` +
+  `knowledge/`. `pipeline/` never imports `web`/`knowledge`.
+- The web layer (`web/`) never imports `pipeline/`, and vice versa.
 - The web layer reads `articles`/`sources` **read-only** and must never write pipeline-owned state
   columns (`digest_sent_at`, `ai_processed_at`, `articles.strategy_id`, etc.). Its only writes are
   to the `knowledge_*` tables and `card_article_links`.
@@ -29,6 +33,8 @@ Personal pipeline: trading ideas → executable strategies. Postgres-backed, Pyt
   dev deps only: `docker compose up -d postgres mailpit`
 - Pipeline jobs (Docker, on-demand): `docker compose --profile pipeline run --rm collector` /
   `notifier`. Scheduled prod runs live in `scripts/launchd/` (host, real secrets).
+- Knowledge CLI: `uv run step2quant-knowledge import <dir>` ·
+  `uv run step2quant-knowledge card add ...` · `uv run step2quant-knowledge type add ...`
 - Frontend dev: `cd frontend && npm run dev` · build: `npm run build`
 - Migrations: `uv run alembic upgrade head`
 

@@ -1,4 +1,5 @@
 """FastAPI app for the web console. Depends on core/ only; never imports pipeline/."""
+
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -14,18 +15,29 @@ from sqlalchemy.orm import Session
 
 from step2quant.core.config import load_settings
 from step2quant.core.db import create_engine_from_url
-from step2quant.web import repository as repo
-from step2quant.web import service
-from step2quant.web.errors import ConflictError, NotFoundError
+from step2quant.knowledge import repository as repo
+from step2quant.knowledge import service
+from step2quant.knowledge.errors import ConflictError, NotFoundError, ValidationError
+from step2quant.web import repository as feed_repo
 from step2quant.web.schemas import (
+    ArticleAnalysisOut,
     ArticleLinkCreate,
     ArticleOut,
+    BacktestOut,
     CardCreate,
     CardDetail,
     CardSummary,
+    CardTypeOut,
     CardUpdate,
     DomainCreate,
     DomainOut,
+    EventCandidateOut,
+    EventTimelineGroup,
+    MarketEventCreate,
+    MarketEventOut,
+    RelatedArticleOut,
+    SignalArticleOut,
+    SignalClusterOut,
     SourceOut,
     StrategyLink,
     TopicCreate,
@@ -57,6 +69,23 @@ def get_session() -> Iterator[Session]:
 knowledge = APIRouter(prefix="/api", tags=["knowledge"])
 
 
+def _card_detail(s: Session, card_id: UUID) -> CardDetail:
+    card = repo.get_card(s, card_id)
+    if card is None:
+        raise NotFoundError(f"card not found: {card_id}")
+    articles = [ArticleOut.model_validate(a) for a in repo.list_article_links(s, card_id)]
+    backtests: list[BacktestOut] = []
+    if card.strategy_id is not None:
+        backtests = [
+            BacktestOut.model_validate(b)
+            for b in repo.list_backtests_for_strategy(s, card.strategy_id)
+        ]
+    detail = CardDetail.model_validate(card)
+    detail.linked_articles = articles
+    detail.backtests = backtests
+    return detail
+
+
 @knowledge.get("/domains", response_model=list[DomainOut])
 def list_domains(s: Session = Depends(get_session)):
     return repo.list_domains(s)
@@ -64,7 +93,13 @@ def list_domains(s: Session = Depends(get_session)):
 
 @knowledge.post("/domains", response_model=DomainOut, status_code=201)
 def create_domain(payload: DomainCreate, s: Session = Depends(get_session)):
-    domain = service.create_domain(s, payload)
+    domain = service.create_domain(
+        s,
+        name=payload.name,
+        slug=payload.slug,
+        description=payload.description,
+        sort_order=payload.sort_order,
+    )
     s.flush()
     return domain
 
@@ -84,7 +119,14 @@ def topics_for_domain(slug: str, s: Session = Depends(get_session)):
 
 @knowledge.post("/topics", response_model=TopicOut, status_code=201)
 def create_topic(payload: TopicCreate, s: Session = Depends(get_session)):
-    topic = service.create_topic(s, payload)
+    topic = service.create_topic(
+        s,
+        domain_id=payload.domain_id,
+        name=payload.name,
+        slug=payload.slug,
+        description=payload.description,
+        sort_order=payload.sort_order,
+    )
     s.flush()
     return topic
 
@@ -101,21 +143,30 @@ def cards_for_topic(topic_id: UUID, s: Session = Depends(get_session)):
 
 @knowledge.post("/cards", response_model=CardDetail, status_code=201)
 def create_card(payload: CardCreate, s: Session = Depends(get_session)):
-    card = service.create_card(s, payload)
+    card = service.create_card(
+        s,
+        topic_id=payload.topic_id,
+        title=payload.title,
+        body_md=payload.body_md,
+        slug=payload.slug,
+        card_type=payload.card_type,
+        structured=payload.structured,
+        sort_order=payload.sort_order,
+    )
     s.flush()
-    return service.get_card_detail(s, card.id)
+    return _card_detail(s, card.id)
 
 
 @knowledge.get("/cards/{card_id}", response_model=CardDetail)
 def get_card(card_id: UUID, s: Session = Depends(get_session)):
-    return service.get_card_detail(s, card_id)
+    return _card_detail(s, card_id)
 
 
 @knowledge.patch("/cards/{card_id}", response_model=CardDetail)
 def update_card(card_id: UUID, payload: CardUpdate, s: Session = Depends(get_session)):
-    service.update_card(s, card_id, payload)
+    service.update_card(s, card_id, fields=payload.model_dump(exclude_unset=True))
     s.flush()
-    return service.get_card_detail(s, card_id)
+    return _card_detail(s, card_id)
 
 
 @knowledge.delete("/cards/{card_id}", status_code=204)
@@ -137,7 +188,7 @@ def unlink_article(card_id: UUID, article_id: UUID, s: Session = Depends(get_ses
 def set_strategy(card_id: UUID, payload: StrategyLink, s: Session = Depends(get_session)):
     service.set_card_strategy(s, card_id, payload.strategy_id)
     s.flush()
-    return service.get_card_detail(s, card_id)
+    return _card_detail(s, card_id)
 
 
 @knowledge.get("/search", response_model=list[CardSummary])
@@ -145,12 +196,17 @@ def search(q: str = Query(min_length=1), s: Session = Depends(get_session)):
     return repo.search_cards(s, q)
 
 
+@knowledge.get("/card-types", response_model=list[CardTypeOut])
+def list_card_types(s: Session = Depends(get_session)):
+    return repo.list_card_types(s)
+
+
 feed = APIRouter(prefix="/api/feed", tags=["feed"])
 
 
 @feed.get("/sources", response_model=list[SourceOut])
 def feed_sources(s: Session = Depends(get_session)):
-    return repo.list_sources(s)
+    return feed_repo.list_sources(s)
 
 
 @feed.get("/articles", response_model=list[ArticleOut])
@@ -162,7 +218,9 @@ def feed_articles(
     offset: int = 0,
     s: Session = Depends(get_session),
 ):
-    return repo.list_articles(s, on_date=date, source_slug=source, q=q, limit=limit, offset=offset)
+    return feed_repo.list_articles(
+        s, on_date=date, source_slug=source, q=q, limit=limit, offset=offset
+    )
 
 
 @feed.get("/articles/{article_id}", response_model=ArticleOut)
@@ -171,6 +229,234 @@ def feed_article(article_id: UUID, s: Session = Depends(get_session)):
     if article is None:
         raise HTTPException(status_code=404, detail="article not found")
     return article
+
+
+signals = APIRouter(prefix="/api/signals", tags=["signals"])
+
+
+def _signal_article_out(article, analyses: dict) -> SignalArticleOut | None:
+    if article is None:
+        return None
+    analysis = analyses.get(article.id)
+    return SignalArticleOut(
+        id=article.id,
+        source_id=article.source_id,
+        source_slug=article.source.slug if article.source is not None else None,
+        source_name=article.source.name if article.source is not None else None,
+        title=article.title,
+        url=article.url,
+        published_at=article.published_at,
+        analysis=ArticleAnalysisOut.model_validate(analysis) if analysis is not None else None,
+    )
+
+
+def _signal_cluster_out(s: Session, cluster) -> SignalClusterOut:
+    related_articles = feed_repo.list_cluster_related_articles(
+        s, cluster.id, cluster.representative_article_id
+    )
+    analysis_ids = [
+        cluster.representative_article_id,
+        *[article.id for article in related_articles],
+    ]
+    analyses = feed_repo.get_article_analyses(s, analysis_ids)
+    representative = _signal_article_out(cluster.representative_article, analyses)
+    related = [
+        RelatedArticleOut(**signal_article.model_dump())
+        for article in related_articles
+        if (signal_article := _signal_article_out(article, analyses)) is not None
+    ]
+    return SignalClusterOut(
+        id=cluster.id,
+        title=cluster.title,
+        summary_zh=cluster.summary_zh,
+        category=cluster.category,
+        asset_classes=cluster.asset_classes,
+        tickers=cluster.tickers,
+        final_signal_score=cluster.final_signal_score,
+        article_count=cluster.article_count,
+        source_count=cluster.source_count,
+        first_seen_at=cluster.first_seen_at,
+        last_seen_at=cluster.last_seen_at,
+        representative_article=representative,
+        related_articles=related,
+        regime_candidate=bool(
+            representative is not None
+            and representative.analysis is not None
+            and representative.analysis.regime_candidate
+        ),
+    )
+
+
+@signals.get("", response_model=list[SignalClusterOut])
+def list_signals(
+    min_score: int | None = Query(default=None, ge=0, le=10),
+    category: str | None = None,
+    asset_class: str | None = None,
+    ticker: str | None = None,
+    regime_candidate: bool | None = None,
+    limit: int = Query(default=50, le=200),
+    offset: int = 0,
+    s: Session = Depends(get_session),
+):
+    return [
+        _signal_cluster_out(s, cluster)
+        for cluster in feed_repo.list_signal_clusters(
+            s,
+            min_score=min_score,
+            category=category,
+            asset_class=asset_class,
+            ticker=ticker,
+            regime_candidate=regime_candidate,
+            limit=limit,
+            offset=offset,
+        )
+    ]
+
+
+@signals.get("/{cluster_id}", response_model=SignalClusterOut)
+def get_signal(cluster_id: UUID, s: Session = Depends(get_session)):
+    cluster = feed_repo.get_signal_cluster(s, cluster_id)
+    if cluster is None:
+        raise HTTPException(status_code=404, detail="signal cluster not found")
+    return _signal_cluster_out(s, cluster)
+
+
+@signals.post("/{cluster_id}/event-candidate", response_model=EventCandidateOut, status_code=201)
+def create_event_candidate_from_signal(cluster_id: UUID, s: Session = Depends(get_session)):
+    candidate = feed_repo.create_event_candidate_from_cluster(s, cluster_id)
+    if candidate is None:
+        raise HTTPException(status_code=404, detail="signal cluster not found")
+    s.flush()
+    return candidate
+
+
+event_candidates = APIRouter(prefix="/api/event-candidates", tags=["event-candidates"])
+
+
+@event_candidates.get("", response_model=list[EventCandidateOut])
+def list_event_candidates(status: str | None = None, s: Session = Depends(get_session)):
+    return feed_repo.list_event_candidates(s, status=status)
+
+
+@event_candidates.post("/{candidate_id}/dismiss", response_model=EventCandidateOut)
+def dismiss_event_candidate(candidate_id: UUID, s: Session = Depends(get_session)):
+    candidate = feed_repo.dismiss_event_candidate(s, candidate_id)
+    if candidate is None:
+        raise HTTPException(status_code=404, detail="event candidate not found")
+    s.flush()
+    return candidate
+
+
+@event_candidates.post("/{candidate_id}/confirm", response_model=MarketEventOut, status_code=201)
+def confirm_event_candidate(candidate_id: UUID, s: Session = Depends(get_session)):
+    result = feed_repo.confirm_event_candidate(s, candidate_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="event candidate not found")
+    _candidate, event = result
+    s.flush()
+    return _event_out(event)
+
+
+events = APIRouter(prefix="/api/events", tags=["events"])
+
+
+def _event_out(event) -> MarketEventOut:
+    data = MarketEventOut.model_validate(event)
+    data.window_days = feed_repo.event_window_days(event)
+    data.assets = [asset for asset in event.assets]
+    return data
+
+
+def _period_key(event, bucket: str) -> tuple[date, str]:
+    if bucket == "year":
+        return date(event.event_date.year, 1, 1), f"{event.event_date.year}"
+    if bucket == "week":
+        start = event.event_date.fromisocalendar(
+            event.event_date.isocalendar().year,
+            event.event_date.isocalendar().week,
+            1,
+        )
+        return start, f"{start.isoformat()} 周"
+    return (
+        date(event.event_date.year, event.event_date.month, 1),
+        event.event_date.strftime("%Y-%m"),
+    )
+
+
+@events.post("", response_model=MarketEventOut, status_code=201)
+def create_market_event(payload: MarketEventCreate, s: Session = Depends(get_session)):
+    event = feed_repo.create_market_event(s, payload)
+    s.flush()
+    return _event_out(event)
+
+
+@events.get("", response_model=list[MarketEventOut])
+def list_market_events(
+    asset_class: str | None = None,
+    event_type: str | None = None,
+    status: str | None = None,
+    min_regime_score: int | None = Query(default=None, ge=0, le=5),
+    short_window_only: bool = False,
+    max_window_days: int = Query(default=7, ge=1, le=365),
+    limit: int = Query(default=100, le=500),
+    s: Session = Depends(get_session),
+):
+    return [
+        _event_out(event)
+        for event in feed_repo.list_market_events(
+            s,
+            asset_class=asset_class,
+            event_type=event_type,
+            status=status,
+            min_regime_score=min_regime_score,
+            short_window_only=short_window_only,
+            max_window_days=max_window_days,
+            limit=limit,
+        )
+    ]
+
+
+@events.get("/timeline", response_model=list[EventTimelineGroup])
+def event_timeline(
+    bucket: str = Query(default="month", pattern="^(week|month|year)$"),
+    asset_class: str | None = None,
+    event_type: str | None = None,
+    status: str | None = None,
+    min_regime_score: int | None = Query(default=None, ge=0, le=5),
+    short_window_only: bool = False,
+    max_window_days: int = Query(default=7, ge=1, le=365),
+    limit: int = Query(default=200, le=500),
+    s: Session = Depends(get_session),
+):
+    rows = feed_repo.list_market_events(
+        s,
+        asset_class=asset_class,
+        event_type=event_type,
+        status=status,
+        min_regime_score=min_regime_score,
+        short_window_only=short_window_only,
+        max_window_days=max_window_days,
+        limit=limit,
+    )
+    groups: dict[date, dict] = {}
+    for event in rows:
+        period_start, label = _period_key(event, bucket)
+        groups.setdefault(
+            period_start,
+            {"period_start": period_start, "period_label": label, "events": []},
+        )
+        groups[period_start]["events"].append(_event_out(event))
+    for group in groups.values():
+        group["events"].sort(key=lambda event: (event.event_date, event.created_at))
+    return [EventTimelineGroup(**groups[key]) for key in sorted(groups)]
+
+
+@events.get("/{event_id}", response_model=MarketEventOut)
+def get_market_event(event_id: UUID, s: Session = Depends(get_session)):
+    event = feed_repo.get_market_event(s, event_id)
+    if event is None:
+        raise HTTPException(status_code=404, detail="event not found")
+    return _event_out(event)
 
 
 def create_app() -> FastAPI:
@@ -188,8 +474,15 @@ def create_app() -> FastAPI:
     def _integrity(_request, exc: IntegrityError):
         return JSONResponse(status_code=409, content={"detail": "integrity conflict"})
 
+    @app.exception_handler(ValidationError)
+    def _validation(_request, exc: ValidationError):
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
     app.include_router(knowledge)
     app.include_router(feed)
+    app.include_router(signals)
+    app.include_router(event_candidates)
+    app.include_router(events)
 
     # Serve the built SPA when present (prod). Hashed assets are served directly;
     # any other non-/api path falls back to index.html so history-mode client routes

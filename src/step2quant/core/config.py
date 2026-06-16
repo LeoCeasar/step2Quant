@@ -39,6 +39,16 @@ class FetchSettings(BaseModel):
     https_proxy: str = ""        # populated from env (STEP2QUANT_HTTPS_PROXY)
 
 
+class AISettings(BaseModel):
+    enabled: bool = False
+    model: str = ""
+    api_key: str = ""
+    base_url: str = ""
+    min_heuristic_score: int = 5
+    batch_mode: bool = True
+    max_articles_per_run: int = 50
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="STEP2QUANT_",
@@ -60,10 +70,13 @@ class Settings(BaseSettings):
 
     # Proxy for outbound HTTP/HTTPS fetches (e.g. http://127.0.0.1:7890 for Clash)
     https_proxy: str = ""
+    openai_api_key: str = ""
+    ai_base_url: str = ""
 
     collector: CollectorSettings = CollectorSettings()
     notifier: NotifierSettings = NotifierSettings()
     fetch: FetchSettings = FetchSettings()
+    ai: AISettings = AISettings()
 
     email: EmailSettings | None = None        # populated by load_settings from smtp_* fields
 
@@ -80,6 +93,10 @@ def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
     # read it from a single place.
     if settings.https_proxy and not settings.fetch.https_proxy:
         settings.fetch.https_proxy = settings.https_proxy
+    if settings.openai_api_key and not settings.ai.api_key:
+        settings.ai.api_key = settings.openai_api_key
+    if settings.ai_base_url and not settings.ai.base_url:
+        settings.ai.base_url = settings.ai_base_url
     # Build EmailSettings from env only when the minimum required fields are present.
     if settings.smtp_host and settings.smtp_from and settings.smtp_to:
         settings.email = EmailSettings(

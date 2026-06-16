@@ -30,7 +30,13 @@ def client(engine):
     """FastAPI TestClient with the DB session overridden to the test engine."""
     from fastapi.testclient import TestClient
 
+    from step2quant.knowledge import service as knowledge_service
     from step2quant.web.api import create_app, get_session
+
+    seed_session = Session(engine)
+    knowledge_service.seed_default_card_types(seed_session)
+    seed_session.commit()
+    seed_session.close()
 
     def _override():
         s = Session(engine)

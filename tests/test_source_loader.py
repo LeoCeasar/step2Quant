@@ -9,6 +9,13 @@ def test_load_sources_yaml(tmp_path):
   adapter: rss
   url: https://seekingalpha.com/feed.xml
   enabled: true
+  source_type: market_news
+  region: US
+  asset_scope: [us_equity]
+  reliability_weight: 6
+  legal_mode: metadata
+  priority: 50
+  poll_interval_minutes: 60
 
 - slug: kirk
   name: Kirk
@@ -26,5 +33,12 @@ def test_load_sources_yaml(tmp_path):
     assert defs[0].adapter == "rss"
     assert defs[0].url == "https://seekingalpha.com/feed.xml"
     assert defs[0].enabled is True
+    assert defs[0].source_type == "market_news"
+    assert defs[0].region == "US"
+    assert defs[0].asset_scope == ["us_equity"]
+    assert defs[0].reliability_weight == 6
+    assert defs[0].legal_mode == "metadata"
+    assert defs[0].priority == 50
+    assert defs[0].poll_interval_minutes == 60
     assert defs[1].params["item_selector"] == "article.post"
     assert defs[1].enabled is False

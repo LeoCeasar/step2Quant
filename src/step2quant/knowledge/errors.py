@@ -7,3 +7,7 @@ class NotFoundError(Exception):
 
 class ConflictError(Exception):
     """Uniqueness / integrity conflict (-> HTTP 409)."""
+
+
+class ValidationError(Exception):
+    """Bad input that is neither a missing row nor a uniqueness conflict (-> HTTP 400)."""

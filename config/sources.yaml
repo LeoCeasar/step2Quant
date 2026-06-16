@@ -124,3 +124,109 @@
     title_selector: "h2 a"
     link_selector: "h2 a@href"
   enabled: true         # WARNING: sfomag.com SSL cert expired; will fail until they renew
+
+# --- High-signal official and market sources for signal aggregation ---
+
+- slug: federal_reserve_press
+  name: Federal Reserve Press Releases
+  adapter: rss
+  url: https://www.federalreserve.gov/feeds/press_all.xml
+  enabled: true
+  source_type: official
+  region: US
+  asset_scope: [macro, us_equity, rates]
+  reliability_weight: 10
+  legal_mode: metadata
+  priority: 95
+  poll_interval_minutes: 30
+
+- slug: sec_press_releases
+  name: SEC Press Releases
+  adapter: rss
+  url: https://www.sec.gov/news/pressreleases.rss
+  enabled: true
+  source_type: official
+  region: US
+  asset_scope: [us_equity, crypto, regulation]
+  reliability_weight: 10
+  legal_mode: metadata
+  priority: 95
+  poll_interval_minutes: 30
+
+- slug: sec_structured_disclosure
+  name: SEC Structured Disclosure RSS
+  adapter: rss
+  url: https://www.sec.gov/Archives/edgar/usgaap.rss.xml
+  enabled: false
+  source_type: official
+  region: US
+  asset_scope: [us_equity, filings]
+  reliability_weight: 9
+  legal_mode: metadata
+  priority: 80
+  poll_interval_minutes: 60
+
+- slug: treasury_press_releases
+  name: U.S. Treasury Press Releases
+  adapter: rss
+  url: https://home.treasury.gov/news/press-releases/rss
+  enabled: true
+  source_type: official
+  region: US
+  asset_scope: [macro, rates, sanctions, crypto]
+  reliability_weight: 10
+  legal_mode: metadata
+  priority: 90
+  poll_interval_minutes: 60
+
+- slug: hkex_news_releases
+  name: HKEX News Releases
+  adapter: rss
+  url: https://www.hkex.com.hk/Services/RSS-Feeds/News-Releases?sc_lang=en
+  enabled: true
+  source_type: official
+  region: HK
+  asset_scope: [hk_equity, regulation]
+  reliability_weight: 9
+  legal_mode: metadata
+  priority: 85
+  poll_interval_minutes: 60
+
+- slug: hkex_sehk_circulars
+  name: HKEX SEHK Participant Circulars
+  adapter: rss
+  url: https://www.hkex.com.hk/Services/RSS-Feeds/The-Stock-Exchange-of-Hong-Kong-Limited?sc_lang=en
+  enabled: true
+  source_type: official
+  region: HK
+  asset_scope: [hk_equity, regulation]
+  reliability_weight: 9
+  legal_mode: metadata
+  priority: 80
+  poll_interval_minutes: 120
+
+- slug: cnbc_finance
+  name: CNBC Finance
+  adapter: rss
+  url: https://www.cnbc.com/id/10000664/device/rss/rss.html
+  enabled: true
+  source_type: market_news
+  region: US
+  asset_scope: [us_equity, macro]
+  reliability_weight: 6
+  legal_mode: metadata
+  priority: 60
+  poll_interval_minutes: 60
+
+- slug: marketwatch_top_stories
+  name: MarketWatch Top Stories
+  adapter: rss
+  url: https://feeds.content.dowjones.io/public/rss/mw_topstories
+  enabled: true
+  source_type: market_news
+  region: US
+  asset_scope: [us_equity, macro]
+  reliability_weight: 6
+  legal_mode: metadata
+  priority: 60
+  poll_interval_minutes: 60

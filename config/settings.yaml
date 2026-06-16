@@ -20,3 +20,11 @@ fetch:
   max_delay: 15.0
   request_timeout: 30.0
   retry_attempts: 3
+
+ai:
+  enabled: false
+  model: ""
+  base_url: ""
+  min_heuristic_score: 5
+  batch_mode: true
+  max_articles_per_run: 50

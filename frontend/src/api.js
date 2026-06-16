@@ -27,6 +27,11 @@ export const api = {
   unlinkArticle: (id, articleId) => request(`/cards/${id}/articles/${articleId}`, { method: 'DELETE' }),
   setStrategy: (id, body) => request(`/cards/${id}/strategy`, { method: 'PUT', body: JSON.stringify(body) }),
   search: (q) => request(`/search?q=${encodeURIComponent(q)}`),
+  cardTypes: () => request('/card-types'),
   feedArticles: (params) => request(`/feed/articles?${new URLSearchParams(params)}`),
   feedSources: () => request('/feed/sources'),
+  signalClusters: (params = {}) => request(`/signals?${new URLSearchParams(params)}`),
+  signalCluster: (id) => request(`/signals/${id}`),
+  eventTimeline: (params = {}) => request(`/events/timeline?${new URLSearchParams(params)}`),
+  createEvent: (body) => request('/events', { method: 'POST', body: JSON.stringify(body) }),
 }

@@ -4,7 +4,18 @@ from step2quant.core.models import Article, Source
 
 
 def _seed(session):
-    src = Source(slug="ssrn", name="SSRN", adapter="ssrn")
+    src = Source(
+        slug="ssrn",
+        name="SSRN",
+        adapter="ssrn",
+        source_type="research",
+        region="US",
+        asset_scope=["us_equity"],
+        reliability_weight=7,
+        legal_mode="metadata",
+        priority=60,
+        poll_interval_minutes=1440,
+    )
     session.add(src)
     session.flush()
     session.add(Article(source_id=src.id, external_id="1", url="http://1", title="Alpha paper",
@@ -30,6 +41,9 @@ def test_feed_lists_and_filters(client, session):
 
     sources = client.get("/api/feed/sources").json()
     assert [s["slug"] for s in sources] == ["ssrn"]
+    assert sources[0]["source_type"] == "research"
+    assert sources[0]["asset_scope"] == ["us_equity"]
+    assert sources[0]["reliability_weight"] == 7
 
 
 def test_feed_article_detail_404(client):

@@ -62,4 +62,15 @@ describe('EventCandidates', () => {
     await flushPromises()
     expect(api.dismissEventCandidate).toHaveBeenCalledWith('candidate-1')
   })
+
+  it('explains how to populate candidates when the queue is empty', async () => {
+    api.eventCandidates.mockResolvedValue([])
+
+    const wrapper = mount(EventCandidates)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('没有候选事件')
+    expect(wrapper.text()).toContain('信号聚合')
+    expect(wrapper.text()).toContain('生成候选事件')
+  })
 })

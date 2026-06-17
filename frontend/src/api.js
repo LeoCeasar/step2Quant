@@ -32,6 +32,7 @@ export const api = {
   feedSources: () => request('/feed/sources'),
   signalClusters: (params = {}) => request(`/signals?${new URLSearchParams(params)}`),
   signalCluster: (id) => request(`/signals/${id}`),
+  createEventCandidate: (clusterId) => request(`/signals/${clusterId}/event-candidate`, { method: 'POST' }),
   eventTimeline: (params = {}) => request(`/events/timeline?${new URLSearchParams(params)}`),
   createEvent: (body) => request('/events', { method: 'POST', body: JSON.stringify(body) }),
   eventCandidates: (params = {}) => request(`/event-candidates?${new URLSearchParams(params)}`),

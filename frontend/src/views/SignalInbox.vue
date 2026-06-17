@@ -5,6 +5,9 @@ import { api } from '@/api'
 const clusters = ref([])
 const loading = ref(false)
 const error = ref('')
+const actionMessage = ref('')
+const actionError = ref('')
+const busyClusterId = ref('')
 const expanded = reactive({})
 const filters = reactive({
   min_score: '',
@@ -38,6 +41,20 @@ async function load() {
 
 function toggle(id) {
   expanded[id] = !expanded[id]
+}
+
+async function createCandidate(cluster) {
+  busyClusterId.value = cluster.id
+  actionMessage.value = ''
+  actionError.value = ''
+  try {
+    await api.createEventCandidate(cluster.id)
+    actionMessage.value = `已生成候选事件：${cluster.title}`
+  } catch (err) {
+    actionError.value = err.message || '生成候选事件失败'
+  } finally {
+    busyClusterId.value = ''
+  }
 }
 
 onMounted(load)
@@ -75,7 +92,15 @@ onMounted(load)
 
     <p v-if="loading" class="muted">加载中...</p>
     <p v-if="error" class="error">{{ error }}</p>
-    <p v-if="!loading && clusters.length === 0" class="muted">没有匹配的信号。</p>
+    <p v-if="actionError" class="error">{{ actionError }}</p>
+    <p v-if="actionMessage" class="notice">
+      {{ actionMessage }}
+      <a href="/event-candidates">前往候选审核</a>
+    </p>
+    <section v-if="!loading && clusters.length === 0" class="empty-state">
+      <strong>没有匹配的信号</strong>
+      <p>需要先完成新闻采集、AI 分析和聚合。通常运行 collector 后，再执行 signal pipeline。</p>
+    </section>
 
     <div class="signal-grid">
       <article v-for="cluster in clusters" :key="cluster.id" class="signal-card">
@@ -101,6 +126,17 @@ onMounted(load)
           <p v-if="cluster.representative_article?.analysis?.reasoning_zh" class="reason">
             {{ cluster.representative_article.analysis.reasoning_zh }}
           </p>
+          <div class="actions">
+            <button
+              class="candidate-button"
+              type="button"
+              :disabled="busyClusterId === cluster.id"
+              @click="createCandidate(cluster)"
+            >
+              {{ busyClusterId === cluster.id ? '生成中...' : '生成候选事件' }}
+            </button>
+            <a class="review-link" href="/event-candidates">候选审核</a>
+          </div>
         </div>
         <div v-if="cluster.related_articles.length" class="related">
           <button class="related-toggle" type="button" @click="toggle(cluster.id)">
@@ -129,6 +165,7 @@ input { min-height: 34px; border: 1px solid #d7dce2; border-radius: 6px; padding
 .checkbox { display: flex; flex-direction: row; align-items: center; min-height: 34px; }
 .checkbox input { min-height: auto; }
 button { min-height: 34px; border: 1px solid #1f2937; border-radius: 6px; background: #1f2937; color: white; padding: 0 12px; cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: progress; }
 .signal-grid { display: grid; gap: 12px; }
 .signal-card { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 14px; padding: 14px; border: 1px solid #e1e5ea; border-radius: 8px; background: #fff; }
 .score { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; background: #111827; color: #fff; font-weight: 700; }
@@ -137,12 +174,20 @@ h3 { margin: 8px 0; font-size: 18px; line-height: 1.35; }
 .summary, .reason { margin: 6px 0; line-height: 1.55; }
 .reason { color: #475467; }
 .representative { display: inline-block; margin-top: 4px; color: #0f5cc0; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.candidate-button { background: #2563eb; border-color: #2563eb; }
+.review-link { display: inline-flex; align-items: center; min-height: 34px; border: 1px solid #d7dce2; border-radius: 6px; padding: 0 10px; color: #1f2937; text-decoration: none; }
 .related { grid-column: 2; border-top: 1px solid #edf0f3; padding-top: 10px; }
 .related-toggle { background: #fff; color: #1f2937; border-color: #d7dce2; }
 .related ul { margin: 8px 0 0; padding-left: 18px; }
 .related li { margin: 4px 0; }
 .related-link { color: #344054; overflow-wrap: anywhere; }
 .muted { color: #667085; }
+.notice { border: 1px solid #bfdbfe; border-radius: 8px; background: #eff6ff; color: #1e3a8a; padding: 10px 12px; }
+.notice a { margin-left: 8px; color: #1d4ed8; font-weight: 600; }
+.empty-state { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 16px; color: #475569; background: #f8fafc; }
+.empty-state strong { display: block; margin-bottom: 6px; color: #1f2937; }
+.empty-state p { margin: 0; line-height: 1.5; }
 .error { color: #b42318; }
 @media (max-width: 720px) {
   .signal-card { grid-template-columns: 1fr; }

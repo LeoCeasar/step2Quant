@@ -241,6 +241,18 @@ def create_event_candidate_from_cluster(s: Session, cluster_id) -> EventCandidat
     cluster = get_signal_cluster(s, cluster_id)
     if cluster is None:
         return None
+    existing = s.scalars(
+        select(EventCandidate)
+        .where(
+            EventCandidate.cluster_id == cluster.id,
+            EventCandidate.status.in_(["candidate", "confirmed"]),
+        )
+        .order_by(EventCandidate.created_at.desc())
+        .limit(1)
+    ).first()
+    if existing is not None:
+        return existing
+
     evidence = [
         str(article.id)
         for article in list_cluster_related_articles(s, cluster.id, None)

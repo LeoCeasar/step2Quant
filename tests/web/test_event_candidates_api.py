@@ -1,6 +1,13 @@
 from datetime import UTC, datetime
 
-from step2quant.core.models import Article, ArticleAnalysis, NewsCluster, NewsClusterArticle, Source
+from step2quant.core.models import (
+    Article,
+    ArticleAnalysis,
+    EventCandidate,
+    NewsCluster,
+    NewsClusterArticle,
+    Source,
+)
 
 
 def _seed_cluster(session):
@@ -72,6 +79,18 @@ def test_signal_cluster_creates_event_candidate(client, session):
     assert candidate["title"] == "SEC 批准比特币 ETF"
     assert set(candidate["evidence_article_ids"]) == {str(article.id) for article in articles}
     assert candidate["status"] == "candidate"
+
+
+def test_signal_cluster_reuses_existing_event_candidate(client, session):
+    cluster, _articles = _seed_cluster(session)
+
+    first = client.post(f"/api/signals/{cluster.id}/event-candidate")
+    second = client.post(f"/api/signals/{cluster.id}/event-candidate")
+
+    assert first.status_code == 201, first.text
+    assert second.status_code == 201, second.text
+    assert second.json()["id"] == first.json()["id"]
+    assert session.query(EventCandidate).filter_by(cluster_id=cluster.id).count() == 1
 
 
 def test_event_candidate_list_includes_evidence_article_urls(client, session):

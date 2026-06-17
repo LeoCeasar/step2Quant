@@ -129,7 +129,11 @@ onMounted(load)
           <button class="dismiss-button" type="button" @click="dismissCandidate(candidate.id)">排除</button>
         </footer>
       </article>
-      <p v-if="!candidates.length" class="state">没有候选事件。</p>
+      <section v-if="!candidates.length" class="empty-state">
+        <strong>没有候选事件</strong>
+        <p>先到信号聚合页面，在高分信号卡片中点击“生成候选事件”，这里才会出现待确认内容。</p>
+        <a href="/signals">前往信号聚合</a>
+      </section>
     </section>
   </section>
 </template>
@@ -146,6 +150,10 @@ button { border: 1px solid #1d4ed8; background: #2563eb; color: white; border-ra
 .state { color: #64748b; }
 .error { color: #b91c1c; }
 .candidate-list { display: grid; gap: 14px; }
+.empty-state { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 16px; color: #475569; background: #f8fafc; }
+.empty-state strong { display: block; margin-bottom: 6px; color: #1f2937; }
+.empty-state p { margin: 0 0 10px; line-height: 1.5; }
+.empty-state a { color: #2563eb; font-weight: 600; text-decoration: none; }
 .candidate-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; background: white; }
 .candidate-card header { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
 .candidate-card h2 { margin: 0 0 8px; font-size: 18px; }

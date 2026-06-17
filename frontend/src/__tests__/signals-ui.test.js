@@ -5,6 +5,7 @@ import SignalInbox from '../views/SignalInbox.vue'
 vi.mock('@/api', () => ({
   api: {
     signalClusters: vi.fn(),
+    createEventCandidate: vi.fn(),
   },
 }))
 
@@ -47,6 +48,7 @@ const clusters = [
 beforeEach(() => {
   vi.clearAllMocks()
   api.signalClusters.mockResolvedValue(clusters)
+  api.createEventCandidate.mockResolvedValue({ id: 'candidate-1', status: 'candidate' })
 })
 
 describe('SignalInbox', () => {
@@ -90,5 +92,17 @@ describe('SignalInbox', () => {
       ticker: 'BTC',
       regime_candidate: 'true',
     })
+  })
+
+  it('creates an event candidate from a signal cluster', async () => {
+    const wrapper = mount(SignalInbox)
+    await flushPromises()
+
+    await wrapper.find('.candidate-button').trigger('click')
+    await flushPromises()
+
+    expect(api.createEventCandidate).toHaveBeenCalledWith('cluster-1')
+    expect(wrapper.text()).toContain('已生成候选事件')
+    expect(wrapper.text()).toContain('前往候选审核')
   })
 })

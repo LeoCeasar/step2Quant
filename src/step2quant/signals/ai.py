@@ -64,7 +64,14 @@ class OpenAIResponsesClient:
             },
         )
         response.raise_for_status()
-        return parse_article_analysis_response(_extract_response_text(response.json()))
+        try:
+            response_data = response.json()
+        except json.JSONDecodeError as exc:
+            snippet = response.text[:200].strip() or "(empty response)"
+            raise AIAnalysisError(
+                f"AI provider response is not valid JSON: {snippet}"
+            ) from exc
+        return parse_article_analysis_response(_extract_response_text(response_data))
 
 
 ARTICLE_ANALYSIS_JSON_SCHEMA = {

@@ -1,9 +1,12 @@
 from contextlib import contextmanager
+from datetime import UTC, datetime
 
 from click.testing import CliRunner
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 from step2quant.core.config import AISettings, Settings
-from step2quant.core.models import PipelineRun
+from step2quant.core.models import Base, PipelineRun
 from step2quant.signals import cli
 from step2quant.signals.ai import OpenAIResponsesClient
 
@@ -176,15 +179,12 @@ def test_doctor_reports_ai_configuration(monkeypatch):
 
 
 def test_doctor_live_reports_runtime_status(monkeypatch):
-    run = PipelineRun(
-        run_type="signals",
-        status="success",
-        scored_count=3,
-        analyzed_count=2,
-        cluster_count=1,
-        started_at="2026-06-16T10:00:00Z",
-        finished_at="2026-06-16T10:01:00Z",
-    )
+    run = {
+        "status": "success",
+        "scored_count": 3,
+        "analyzed_count": 2,
+        "cluster_count": 1,
+    }
     monkeypatch.setattr(
         cli,
         "load_settings",
@@ -211,6 +211,48 @@ def test_doctor_live_reports_runtime_status(monkeypatch):
     assert "source count: 12" in result.output
     assert "pending article count: 4" in result.output
     assert "latest pipeline run: success" in result.output
+
+
+def test_doctor_live_reports_real_pipeline_run_after_session_commit(monkeypatch, postgresql):
+    url = (
+        f"postgresql+psycopg://{postgresql.info.user}:@"
+        f"{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    )
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as s:
+        s.add(
+            PipelineRun(
+                run_type="signals",
+                status="failed",
+                scored_count=0,
+                analyzed_count=0,
+                cluster_count=0,
+                error="AI provider response is not valid JSON",
+                started_at=datetime(2026, 6, 17, 10, tzinfo=UTC),
+                finished_at=datetime(2026, 6, 17, 10, 1, tzinfo=UTC),
+            )
+        )
+        s.commit()
+
+    @contextmanager
+    def real_scope(_engine):
+        with Session(engine) as s:
+            yield s
+            s.commit()
+
+    monkeypatch.setattr(
+        cli,
+        "load_settings",
+        lambda: Settings(ai=AISettings(enabled=True, model="gpt-test", api_key="sk-test")),
+    )
+    monkeypatch.setattr(cli, "create_engine_from_url", lambda _url: engine)
+    monkeypatch.setattr(cli, "session_scope", real_scope)
+
+    result = CliRunner().invoke(cli.main, ["doctor", "--live"])
+
+    assert result.exit_code == 0
+    assert "latest pipeline run: failed" in result.output
 
 
 def test_doctor_fails_when_ai_enabled_without_model(monkeypatch):

@@ -130,10 +130,10 @@ def doctor(live: bool) -> None:
     else:
         click.echo(
             "latest pipeline run: "
-            f"{latest_run.status} "
-            f"(scored {latest_run.scored_count}, "
-            f"analyzed {latest_run.analyzed_count}, "
-            f"clusters {latest_run.cluster_count})"
+            f"{latest_run['status']} "
+            f"(scored {latest_run['scored_count']}, "
+            f"analyzed {latest_run['analyzed_count']}, "
+            f"clusters {latest_run['cluster_count']})"
         )
 
 
@@ -150,10 +150,18 @@ def _live_runtime_status(s) -> dict:
     latest_pipeline_run = s.scalars(
         select(PipelineRun).order_by(PipelineRun.started_at.desc()).limit(1)
     ).first()
+    latest_pipeline_run_out = None
+    if latest_pipeline_run is not None:
+        latest_pipeline_run_out = {
+            "status": latest_pipeline_run.status,
+            "scored_count": latest_pipeline_run.scored_count,
+            "analyzed_count": latest_pipeline_run.analyzed_count,
+            "cluster_count": latest_pipeline_run.cluster_count,
+        }
     return {
         "source_count": source_count,
         "pending_article_count": pending_article_count,
-        "latest_pipeline_run": latest_pipeline_run,
+        "latest_pipeline_run": latest_pipeline_run_out,
     }
 
 

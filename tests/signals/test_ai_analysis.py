@@ -211,6 +211,21 @@ def test_openai_responses_client_posts_structured_output_request():
     assert data["final_signal_score"] == 8
 
 
+def test_openai_responses_client_rejects_non_json_provider_response():
+    def handler(_request):
+        return httpx.Response(200, text="")
+
+    client = OpenAIResponsesClient(
+        api_key="sk-test",
+        model="gpt-test",
+        base_url="https://api.example.com/v1",
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    with pytest.raises(AIAnalysisError, match="provider response is not valid JSON"):
+        client.analyze_article({"article": {"title": "SEC approves Bitcoin ETF"}})
+
+
 def test_article_analysis_schema_has_explicit_score_breakdown_fields():
     score_schema = ARTICLE_ANALYSIS_JSON_SCHEMA["properties"]["score_breakdown"]
 

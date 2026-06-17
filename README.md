@@ -111,12 +111,14 @@ No `config/secrets.env` is needed — `STEP2QUANT_DB_URL` and SMTP point at the
 `postgres`/`mailpit` services via compose env. For infra-only dev deps (host-run backend/frontend), start just those services:
 `docker compose up -d postgres mailpit`.
 
-**Pipeline jobs** (`collector`/`notifier`) live behind the `pipeline` profile, so they
+**Pipeline jobs** (`collector`/`signals`/`notifier`) live behind the `pipeline` profile, so they
 do *not* start with `up`. They build a separate image that bundles Chromium for
 browser-backed sources. Run them on demand as one-shot containers:
 
 ```bash
 docker compose --profile pipeline run --rm collector   # fetch sources → articles
+STEP2QUANT_AI_ENABLED=true STEP2QUANT_OPENAI_API_KEY=... STEP2QUANT_AI_MODEL=... \
+  docker compose --profile pipeline run --rm signals    # score/analyze/cluster articles
 docker compose --profile pipeline run --rm notifier     # email digest → http://localhost:8025 (mailpit)
 ```
 

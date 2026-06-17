@@ -3,15 +3,17 @@
 #   docker compose up --build                          ->  http://localhost:8000  (all pages)
 #   docker compose down                                ->  stop (add -v to drop the pg volume)
 #
-# Pipeline jobs (collector/notifier) live behind the "pipeline" profile so they do
+# Pipeline jobs (collector/signals/notifier) live behind the "pipeline" profile so they do
 # NOT start with `up`. Run them on demand as one-shot containers:
 #
 #   docker compose --profile pipeline run --rm collector
+#   STEP2QUANT_AI_ENABLED=true STEP2QUANT_OPENAI_API_KEY=... STEP2QUANT_AI_MODEL=... \
+#     docker compose --profile pipeline run --rm signals
 #   docker compose --profile pipeline run --rm notifier   # mail lands in mailpit -> http://localhost:8025
 #
 # For infra-only dev deps (host-run backend/frontend): docker compose up -d postgres mailpit
 
-# Container-network env shared by the app services (web/collector/notifier).
+# Container-network env shared by the app services (web/collector/signals/notifier).
 # Host-run + launchd use config/secrets.env instead (localhost:5433, real SMTP).
 x-common-env: &common_env
   STEP2QUANT_DB_URL: postgresql+psycopg://step2quant:step2quant_dev@postgres:5432/step2quant
@@ -19,6 +21,12 @@ x-common-env: &common_env
   STEP2QUANT_SMTP_PORT: "1025"
   STEP2QUANT_SMTP_FROM: step2quant-bot@local
   STEP2QUANT_SMTP_TO: rrong0816@gmail.com
+  STEP2QUANT_AI_ENABLED: ${STEP2QUANT_AI_ENABLED:-false}
+  STEP2QUANT_OPENAI_API_KEY: ${STEP2QUANT_OPENAI_API_KEY:-}
+  STEP2QUANT_AI_MODEL: ${STEP2QUANT_AI_MODEL:-}
+  STEP2QUANT_AI_BASE_URL: ${STEP2QUANT_AI_BASE_URL:-}
+  STEP2QUANT_AI_MIN_HEURISTIC_SCORE: ${STEP2QUANT_AI_MIN_HEURISTIC_SCORE:-5}
+  STEP2QUANT_AI_MAX_ARTICLES_PER_RUN: ${STEP2QUANT_AI_MAX_ARTICLES_PER_RUN:-50}
 
 services:
   postgres:
@@ -59,7 +67,7 @@ services:
       - "8000:8000"
 
   # ---- Pipeline batch jobs (one-shot, profile-gated) -------------------------
-  # Run modes for collector/notifier:
+  # Run modes for collector/signals/notifier:
   #   - This compose profile = on-demand DEV/TEST runs in containers (-> mailpit).
   #   - scripts/launchd/*.plist = scheduled PRODUCTION runs on the host Mac,
   #     using config/secrets.env (real SMTP/proxy). See README "Web console".
@@ -80,6 +88,20 @@ services:
       # Uncomment to fetch through a host proxy (e.g. Clash) to bypass GFW:
       # STEP2QUANT_HTTPS_PROXY: http://host.docker.internal:7890
     command: ["step2quant-collector", "--sources", "config/sources.yaml"]
+
+  signals:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: base
+    profiles: ["pipeline"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *common_env
+    command: ["step2quant-signals", "run-pipeline", "--limit", "${STEP2QUANT_SIGNAL_LIMIT:-50}"]
 
   notifier:
     build:

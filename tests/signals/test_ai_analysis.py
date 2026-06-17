@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -65,8 +67,15 @@ def _ai_response(score=8):
 
 
 def test_parse_article_analysis_response_rejects_invalid_json():
-    with pytest.raises(AIAnalysisError):
+    with pytest.raises(AIAnalysisError, match="not-json"):
         parse_article_analysis_response("not-json")
+
+
+def test_parse_article_analysis_response_accepts_fenced_json():
+    data = parse_article_analysis_response(f"```json\n{json.dumps(_ai_response())}\n```")
+
+    assert data["category"] == "crypto_regulation"
+    assert data["final_signal_score"] == 8
 
 
 def test_ai_response_is_saved_as_article_analysis(session):

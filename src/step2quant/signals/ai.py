@@ -190,10 +190,7 @@ def build_article_analysis_prompt(article: Article, source: Source, heuristic_sc
 
 def parse_article_analysis_response(data: dict | str) -> dict:
     if isinstance(data, str):
-        try:
-            data = json.loads(data)
-        except json.JSONDecodeError as exc:
-            raise AIAnalysisError("AI response is not valid JSON") from exc
+        data = _parse_jsonish_response_text(data)
     if not isinstance(data, dict):
         raise AIAnalysisError("AI response must be a JSON object")
 
@@ -217,6 +214,37 @@ def parse_article_analysis_response(data: dict | str) -> dict:
     data["final_signal_score"] = _clamp_score(data["final_signal_score"])
     data["asset_links"] = data.get("asset_links") or []
     return data
+
+
+def _parse_jsonish_response_text(text: str) -> dict:
+    candidates = [text.strip()]
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        candidates.append("\n".join(lines).strip())
+
+    start = stripped.find("{")
+    end = stripped.rfind("}")
+    if start >= 0 and end > start:
+        candidates.append(stripped[start : end + 1])
+
+    for candidate in candidates:
+        if not candidate:
+            continue
+        try:
+            data = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict):
+            return data
+        raise AIAnalysisError("AI response must be a JSON object")
+
+    snippet = stripped[:200] or "(empty response)"
+    raise AIAnalysisError(f"AI response is not valid JSON: {snippet}")
 
 
 def analyze_pending_articles(

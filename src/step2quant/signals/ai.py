@@ -14,6 +14,7 @@ from step2quant.core.models import Article, ArticleAnalysis, ArticleAssetLink, S
 from step2quant.signals.prompts import (
     ARTICLE_ANALYSIS_INSTRUCTIONS,
     ARTICLE_ANALYSIS_PROMPT_VERSION,
+    SUMMARY_INSTRUCTIONS,
 )
 from step2quant.signals.scoring import final_signal_score, score_article_heuristic
 
@@ -33,15 +34,27 @@ class OpenAIResponsesClient:
         api_key: str,
         model: str,
         base_url: str = "https://api.openai.com/v1",
+        api_style: str = "responses",
         timeout: float = 60.0,
         http_client: httpx.Client | None = None,
     ) -> None:
         self.api_key = api_key
         self.model = model
         self.base_url = base_url.rstrip("/")
+        self.api_style = api_style
         self._client = http_client or httpx.Client(timeout=timeout)
 
     def analyze_article(self, payload: dict) -> dict:
+        if self.api_style == "chat_completions":
+            return self._analyze_article_with_chat_completions(payload)
+        if self.api_style != "responses":
+            raise AIAnalysisError(
+                "Unsupported AI API style: "
+                f"{self.api_style}. Use 'responses' or 'chat_completions'."
+            )
+        return self._analyze_article_with_responses(payload)
+
+    def _analyze_article_with_responses(self, payload: dict) -> dict:
         response = self._client.post(
             f"{self.base_url}/responses",
             headers={
@@ -64,14 +77,59 @@ class OpenAIResponsesClient:
             },
         )
         response.raise_for_status()
-        try:
-            response_data = response.json()
-        except json.JSONDecodeError as exc:
-            snippet = response.text[:200].strip() or "(empty response)"
-            raise AIAnalysisError(
-                f"AI provider response is not valid JSON: {snippet}"
-            ) from exc
+        response_data = _decode_provider_json(response)
         return parse_article_analysis_response(_extract_response_text(response_data))
+
+    def _analyze_article_with_chat_completions(self, payload: dict) -> dict:
+        response = self._client.post(
+            f"{self.base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": self.model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            payload.get("instructions", ARTICLE_ANALYSIS_INSTRUCTIONS)
+                            + "\nReturn one valid JSON object only. Do not include "
+                            "markdown fences, explanations, or request analysis."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": json.dumps(payload, ensure_ascii=False),
+                    },
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0,
+            },
+        )
+        response.raise_for_status()
+        response_data = _decode_provider_json(response)
+        return parse_article_analysis_response(_extract_chat_completion_text(response_data))
+
+    def summarize_article(self, payload: dict) -> str:
+        response = self._client.post(
+            f"{self.base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": SUMMARY_INSTRUCTIONS},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+                "temperature": 0.2,
+            },
+        )
+        response.raise_for_status()
+        data = _decode_provider_json(response)
+        return _extract_chat_completion_text(data).strip()
 
 
 ARTICLE_ANALYSIS_JSON_SCHEMA = {
@@ -367,6 +425,14 @@ def _clamp_score(value) -> int:
     return max(0, min(10, score))
 
 
+def _decode_provider_json(response: httpx.Response) -> dict:
+    try:
+        return response.json()
+    except json.JSONDecodeError as exc:
+        snippet = response.text[:200].strip() or "(empty response)"
+        raise AIAnalysisError(f"AI provider response is not valid JSON: {snippet}") from exc
+
+
 def _extract_response_text(data: dict) -> str:
     for item in data.get("output", []):
         for content in item.get("content", []):
@@ -375,3 +441,13 @@ def _extract_response_text(data: dict) -> str:
     if "output_text" in data:
         return data["output_text"]
     raise AIAnalysisError("OpenAI response did not include output text")
+
+
+def _extract_chat_completion_text(data: dict) -> str:
+    choices = data.get("choices") or []
+    if choices:
+        message = choices[0].get("message") or {}
+        content = message.get("content")
+        if isinstance(content, str) and content:
+            return content
+    raise AIAnalysisError("OpenAI chat completion response did not include message content")

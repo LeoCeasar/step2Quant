@@ -98,6 +98,10 @@ class Article(Base):
     ai_processed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    ai_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_summary_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     strategy_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("strategies.id"), nullable=True
     )

@@ -4,6 +4,7 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'home', component: () => import('./views/KnowledgeHome.vue') },
+    { path: '/domains/:domainSlug', name: 'domain', component: () => import('./views/KnowledgeHome.vue') },
     { path: '/topics/:topicId', name: 'topic', component: () => import('./views/KnowledgeHome.vue') },
     { path: '/cards/new', name: 'card-new', component: () => import('./views/CardEditor.vue') },
     { path: '/cards/:id', name: 'card', component: () => import('./views/CardDetail.vue'), props: true },

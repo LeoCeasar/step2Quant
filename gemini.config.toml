@@ -1,0 +1,15 @@
+# ~/.codex/gemini.toml
+
+model = "gemini-3.1-pro-preview"
+
+model_provider = "newapi"
+
+[model_providers.newapi]
+
+name = "NewAPI"
+
+base_url = "http://192.168.3.3:3000/v1"
+
+env_key = "NEWAPI_API_KEY"
+
+wire_api = "chat"

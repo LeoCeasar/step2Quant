@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.step2quant.signals</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/leoceasar/Documents/projects/step2Quant/.venv/bin/python</string>
+        <string>-m</string>
+        <string>step2quant.signals.cli</string>
+        <string>run-pipeline</string>
+        <string>--limit</string>
+        <string>50</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/leoceasar/Documents/projects/step2Quant</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>STEP2QUANT_ENV</key>
+        <string>prod</string>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+    </dict>
+    <!-- 信号聚合: near-real-time. Runs every 30 min to analyze the newest pending
+         articles into signal clusters and to drain the analysis backlog. Boundary:
+         the collector (每日动态) fetches raw articles once daily at 06:00; this job
+         only reads those articles and never re-fetches. Tune the interval below. -->
+    <key>StartInterval</key>
+    <integer>1800</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/leoceasar/Library/Logs/step2quant/signals.out.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/leoceasar/Library/Logs/step2quant/signals.err.log</string>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>

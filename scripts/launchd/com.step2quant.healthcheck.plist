@@ -4,15 +4,27 @@
 <dict>
     <key>Label</key>
     <string>com.step2quant.healthcheck</string>
+    <!-- Invoke via `.venv/bin/python -m pytest` (mirrors the collector/notifier/signals
+         jobs). Running the `.venv/bin/pytest` console script directly under launchd
+         failed venv site-init (PermissionError on .venv/pyvenv.cfg). -->
     <key>ProgramArguments</key>
     <array>
-        <string>/Users/leoceasar/Documents/projects/step2Quant/.venv/bin/pytest</string>
+        <string>/Users/leoceasar/Documents/projects/step2Quant/.venv/bin/python</string>
+        <string>-m</string>
+        <string>pytest</string>
         <string>-m</string>
         <string>health</string>
         <string>tests/health/</string>
     </array>
     <key>WorkingDirectory</key>
     <string>/Users/leoceasar/Documents/projects/step2Quant</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>STEP2QUANT_ENV</key>
+        <string>prod</string>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin</string>
+    </dict>
     <key>StartCalendarInterval</key>
     <dict>
         <key>Weekday</key><integer>0</integer>

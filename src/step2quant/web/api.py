@@ -30,6 +30,7 @@ from step2quant.web.schemas import (
     BacktestOut,
     CardCreate,
     CardDetail,
+    CardPage,
     CardSummary,
     CardTypeOut,
     CardUpdate,
@@ -123,6 +124,26 @@ def topics_for_domain(slug: str, s: Session = Depends(get_session)):
     return repo.list_topics_for_domain(s, domain.id)
 
 
+@knowledge.get("/domains/{slug}/cards", response_model=list[CardSummary] | CardPage)
+def cards_for_domain(
+    slug: str,
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    s: Session = Depends(get_session),
+):
+    domain = repo.get_domain_by_slug(s, slug)
+    if domain is None:
+        raise HTTPException(status_code=404, detail="domain not found")
+    if limit is None:
+        return repo.list_cards_for_domain(s, domain.id)
+    return CardPage(
+        items=repo.list_cards_for_domain(s, domain.id, limit=limit, offset=offset),
+        total=repo.count_cards_for_domain(s, domain.id),
+        limit=limit,
+        offset=offset,
+    )
+
+
 @knowledge.post("/topics", response_model=TopicOut, status_code=201)
 def create_topic(payload: TopicCreate, s: Session = Depends(get_session)):
     topic = service.create_topic(
@@ -142,9 +163,37 @@ def delete_topic(topic_id: UUID, s: Session = Depends(get_session)):
     repo.delete_topic(s, topic_id)
 
 
-@knowledge.get("/topics/{topic_id}/cards", response_model=list[CardSummary])
-def cards_for_topic(topic_id: UUID, s: Session = Depends(get_session)):
-    return repo.list_cards_for_topic(s, topic_id)
+@knowledge.get("/topics/{topic_id}/cards", response_model=list[CardSummary] | CardPage)
+def cards_for_topic(
+    topic_id: UUID,
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    s: Session = Depends(get_session),
+):
+    if limit is None:
+        return repo.list_cards_for_topic(s, topic_id)
+    return CardPage(
+        items=repo.list_cards_for_topic(s, topic_id, limit=limit, offset=offset),
+        total=repo.count_cards_for_topic(s, topic_id),
+        limit=limit,
+        offset=offset,
+    )
+
+
+@knowledge.get("/cards", response_model=list[CardSummary] | CardPage)
+def list_cards(
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    s: Session = Depends(get_session),
+):
+    if limit is None:
+        return repo.list_cards_by_updated_at(s)
+    return CardPage(
+        items=repo.list_cards_by_updated_at(s, limit=limit, offset=offset),
+        total=repo.count_cards(s),
+        limit=limit,
+        offset=offset,
+    )
 
 
 @knowledge.post("/cards", response_model=CardDetail, status_code=201)
@@ -197,9 +246,21 @@ def set_strategy(card_id: UUID, payload: StrategyLink, s: Session = Depends(get_
     return _card_detail(s, card_id)
 
 
-@knowledge.get("/search", response_model=list[CardSummary])
-def search(q: str = Query(min_length=1), s: Session = Depends(get_session)):
-    return repo.search_cards(s, q)
+@knowledge.get("/search", response_model=list[CardSummary] | CardPage)
+def search(
+    q: str = Query(min_length=1),
+    limit: int | None = Query(default=None, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    s: Session = Depends(get_session),
+):
+    if limit is None:
+        return repo.search_cards(s, q)
+    return CardPage(
+        items=repo.search_cards(s, q, limit=limit, offset=offset),
+        total=repo.count_search_cards(s, q),
+        limit=limit,
+        offset=offset,
+    )
 
 
 @knowledge.get("/card-types", response_model=list[CardTypeOut])

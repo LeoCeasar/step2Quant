@@ -37,7 +37,9 @@ uv run python -m step2quant.pipeline.notifier
 
 Schedules:
 - `com.step2quant.collector` daily 06:00
-- `com.step2quant.notifier` daily 06:15
+- `com.step2quant.summarizer` daily 06:30
+- `com.step2quant.notifier` daily 07:00
+- `com.step2quant.signals` every 30 minutes
 - `com.step2quant.healthcheck` Sunday 09:00
 
 Logs land in `~/Library/Logs/step2quant/`.
@@ -118,9 +120,17 @@ browser-backed sources. Run them on demand as one-shot containers:
 ```bash
 docker compose --profile pipeline run --rm collector   # fetch sources → articles
 STEP2QUANT_AI_ENABLED=true STEP2QUANT_OPENAI_API_KEY=... STEP2QUANT_AI_MODEL=... \
+  STEP2QUANT_AI_API_STYLE=chat_completions \
+  docker compose --profile pipeline run --rm summarizer # Chinese summaries for daily feed
+STEP2QUANT_AI_ENABLED=true STEP2QUANT_OPENAI_API_KEY=... STEP2QUANT_AI_MODEL=... \
+  STEP2QUANT_AI_API_STYLE=chat_completions \
   docker compose --profile pipeline run --rm signals    # score/analyze/cluster articles
 docker compose --profile pipeline run --rm notifier     # email digest → http://localhost:8025 (mailpit)
 ```
+
+Set `STEP2QUANT_AI_API_STYLE=chat_completions` for OpenAI-compatible providers
+that do not support the Responses API structured-output format. The default is
+`responses` for the official OpenAI Responses API.
 
 > **Run-mode boundary:** this compose profile is for on-demand dev/test runs
 > (mail → mailpit). Scheduled production runs use `scripts/launchd/*.plist` on the

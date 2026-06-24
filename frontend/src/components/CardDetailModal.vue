@@ -1,12 +1,11 @@
 <script setup>
-import MarkdownIt from 'markdown-it'
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
+import { renderMarkdown } from '@/markdown'
 
 const props = defineProps({ cardId: { type: String, required: true } })
 const emit = defineEmits(['close'])
 
-const md = new MarkdownIt()
 const card = ref(null)
 const loading = ref(true)
 const error = ref('')
@@ -26,7 +25,7 @@ async function load() {
 onMounted(load)
 watch(() => props.cardId, load)
 
-const renderedBody = computed(() => (card.value ? md.render(card.value.body_md) : ''))
+const renderedBody = computed(() => (card.value ? renderMarkdown(card.value.body_md) : ''))
 </script>
 
 <template>

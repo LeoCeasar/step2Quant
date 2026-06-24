@@ -172,6 +172,31 @@ def dispatch_fetch_for_source(
     return adapter.parse(result.body)
 
 
+def fetch_source_items(
+    http: FetchClient,
+    browser: BrowserFetcher,
+    adapter,
+    state: SourceState,
+    *,
+    prefers_browser: bool,
+) -> list[RawArticle]:
+    """Fetch a source's items, upgrading to the browser on ``NeedsBrowser``.
+
+    This is the DB-free fetch kernel: try the configured fetch path, and if the
+    adapter signals it needs JS rendering, retry through the headless browser.
+    The collector wraps this with persistence/failure bookkeeping; the weekly
+    health check reuses it so it measures the same capability the collector has.
+    """
+    try:
+        return list(
+            dispatch_fetch_for_source(http, browser, adapter, state, prefers_browser=prefers_browser)
+        )
+    except NeedsBrowser:
+        return list(
+            dispatch_fetch_for_source(http, browser, adapter, state, prefers_browser=True)
+        )
+
+
 def run_collector(engine: Engine, sources_yaml: Path | None = None) -> None:
     """Top-level entry: iterate all enabled sources, dispatch, persist."""
     if sources_yaml is not None:

@@ -13,12 +13,21 @@ async function request(path, options = {}) {
   return res.json()
 }
 
+function query(params = {}) {
+  const cleaned = Object.entries(params)
+    .filter(([, value]) => value !== undefined && value !== null && value !== '')
+  if (!cleaned.length) return ''
+  return `?${new URLSearchParams(cleaned)}`
+}
+
 export const api = {
   listDomains: () => request('/domains'),
   createDomain: (body) => request('/domains', { method: 'POST', body: JSON.stringify(body) }),
   topicsForDomain: (slug) => request(`/domains/${slug}/topics`),
+  cardsForDomain: (slug, params = {}) => request(`/domains/${slug}/cards${query(params)}`),
   createTopic: (body) => request('/topics', { method: 'POST', body: JSON.stringify(body) }),
-  cardsForTopic: (topicId) => request(`/topics/${topicId}/cards`),
+  cardsForTopic: (topicId, params = {}) => request(`/topics/${topicId}/cards${query(params)}`),
+  listCards: (params = {}) => request(`/cards${query(params)}`),
   createCard: (body) => request('/cards', { method: 'POST', body: JSON.stringify(body) }),
   getCard: (id) => request(`/cards/${id}`),
   updateCard: (id, body) => request(`/cards/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
@@ -26,7 +35,7 @@ export const api = {
   linkArticle: (id, body) => request(`/cards/${id}/articles`, { method: 'POST', body: JSON.stringify(body) }),
   unlinkArticle: (id, articleId) => request(`/cards/${id}/articles/${articleId}`, { method: 'DELETE' }),
   setStrategy: (id, body) => request(`/cards/${id}/strategy`, { method: 'PUT', body: JSON.stringify(body) }),
-  search: (q) => request(`/search?q=${encodeURIComponent(q)}`),
+  search: (q, params = {}) => request(`/search${query({ q, ...params })}`),
   cardTypes: () => request('/card-types'),
   feedArticles: (params) => request(`/feed/articles?${new URLSearchParams(params)}`),
   feedSources: () => request('/feed/sources'),

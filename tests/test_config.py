@@ -21,6 +21,7 @@ def _isolate_from_project_secrets(tmp_path, monkeypatch):
         "STEP2QUANT_AI_BASE_URL",
         "STEP2QUANT_AI_ENABLED",
         "STEP2QUANT_AI_MODEL",
+        "STEP2QUANT_AI_API_STYLE",
         "STEP2QUANT_AI_MIN_HEURISTIC_SCORE",
         "STEP2QUANT_AI_MAX_ARTICLES_PER_RUN",
     ):
@@ -164,6 +165,21 @@ ai:
     s = load_settings(settings_file)
 
     assert s.ai.model == "env-model"
+
+
+def test_load_settings_ai_api_style_env_overrides_yaml(tmp_path, monkeypatch):
+    settings_file = tmp_path / "settings.yaml"
+    settings_file.write_text("""
+ai:
+  enabled: true
+  model: yaml-model
+  api_style: responses
+""")
+    monkeypatch.setenv("STEP2QUANT_AI_API_STYLE", "chat_completions")
+
+    s = load_settings(settings_file)
+
+    assert s.ai.api_style == "chat_completions"
 
 
 def test_load_settings_ai_runtime_env_overrides_yaml(tmp_path, monkeypatch):

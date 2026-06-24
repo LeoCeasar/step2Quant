@@ -44,6 +44,7 @@ class AISettings(BaseModel):
     model: str = ""
     api_key: str = ""
     base_url: str = ""
+    api_style: str = "responses"
     min_heuristic_score: int = 5
     batch_mode: bool = True
     max_articles_per_run: int = 50
@@ -57,7 +58,11 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    db_url: str = "postgresql+psycopg://step2quant:step2quant_dev@localhost:5432/step2quant"
+    # Host-exposed Postgres port is 5433 (docker-compose maps 5433:5432); matches
+    # config/secrets.env(.example). Docker services override this via STEP2QUANT_DB_URL
+    # to reach the in-network `postgres:5432`. Bare fallback must not point at 5432,
+    # where an unrelated local Postgres may be running.
+    db_url: str = "postgresql+psycopg://step2quant:step2quant_dev@localhost:5433/step2quant"
 
     # All email fields come from env (config/secrets.env). Yaml has no email section.
     smtp_host: str = ""
@@ -72,6 +77,7 @@ class Settings(BaseSettings):
     https_proxy: str = ""
     openai_api_key: str = ""
     ai_base_url: str = ""
+    ai_api_style: str = ""
     ai_enabled: bool | None = None
     ai_model: str = ""
     ai_min_heuristic_score: int | None = None
@@ -101,6 +107,8 @@ def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
         settings.ai.api_key = settings.openai_api_key
     if settings.ai_base_url and not settings.ai.base_url:
         settings.ai.base_url = settings.ai_base_url
+    if settings.ai_api_style:
+        settings.ai.api_style = settings.ai_api_style
     if settings.ai_enabled is not None:
         settings.ai.enabled = settings.ai_enabled
     if settings.ai_model:

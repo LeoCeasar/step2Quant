@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from step2quant.core.models import (
@@ -82,14 +82,62 @@ def delete_topic(s: Session, topic_id: UUID) -> None:
 
 # --- cards ---
 
-def list_cards_for_topic(s: Session, topic_id: UUID) -> list[KnowledgeCard]:
-    return list(
-        s.scalars(
-            select(KnowledgeCard)
-            .where(KnowledgeCard.topic_id == topic_id)
-            .order_by(KnowledgeCard.sort_order, KnowledgeCard.title)
-        )
+def list_cards_for_topic(
+    s: Session, topic_id: UUID, *, limit: int | None = None, offset: int = 0
+) -> list[KnowledgeCard]:
+    stmt = (
+        select(KnowledgeCard)
+        .where(KnowledgeCard.topic_id == topic_id)
+        .order_by(KnowledgeCard.sort_order, KnowledgeCard.title)
     )
+    if limit is not None:
+        stmt = stmt.limit(limit).offset(offset)
+    return list(s.scalars(stmt))
+
+
+def count_cards_for_topic(s: Session, topic_id: UUID) -> int:
+    return s.scalar(
+        select(func.count()).select_from(KnowledgeCard).where(KnowledgeCard.topic_id == topic_id)
+    ) or 0
+
+
+def list_cards_for_domain(
+    s: Session, domain_id: UUID, *, limit: int | None = None, offset: int = 0
+) -> list[KnowledgeCard]:
+    stmt = (
+        select(KnowledgeCard)
+        .join(KnowledgeTopic, KnowledgeTopic.id == KnowledgeCard.topic_id)
+        .where(KnowledgeTopic.domain_id == domain_id)
+        .order_by(KnowledgeCard.updated_at.desc(), KnowledgeCard.title)
+    )
+    if limit is not None:
+        stmt = stmt.limit(limit).offset(offset)
+    return list(s.scalars(stmt))
+
+
+def count_cards_for_domain(s: Session, domain_id: UUID) -> int:
+    return s.scalar(
+        select(func.count())
+        .select_from(KnowledgeCard)
+        .join(KnowledgeTopic, KnowledgeTopic.id == KnowledgeCard.topic_id)
+        .where(KnowledgeTopic.domain_id == domain_id)
+    ) or 0
+
+
+def list_cards_by_updated_at(
+    s: Session, *, limit: int | None = None, offset: int = 0
+) -> list[KnowledgeCard]:
+    stmt = select(KnowledgeCard).order_by(
+        KnowledgeCard.updated_at.desc(),
+        KnowledgeCard.title,
+    )
+    if limit is not None:
+        stmt = stmt.limit(limit).offset(offset)
+    return list(s.scalars(stmt))
+
+
+def count_cards(s: Session) -> int:
+    return s.scalar(select(func.count()).select_from(KnowledgeCard)) or 0
 
 
 def get_card(s: Session, card_id: UUID) -> KnowledgeCard | None:
@@ -114,15 +162,27 @@ def delete_card(s: Session, card_id: UUID) -> None:
         s.delete(c)
 
 
-def search_cards(s: Session, q: str) -> list[KnowledgeCard]:
+def search_cards(
+    s: Session, q: str, *, limit: int | None = None, offset: int = 0
+) -> list[KnowledgeCard]:
     like = f"%{q}%"
-    return list(
-        s.scalars(
-            select(KnowledgeCard)
-            .where(or_(KnowledgeCard.title.ilike(like), KnowledgeCard.body_md.ilike(like)))
-            .order_by(KnowledgeCard.title)
-        )
+    stmt = (
+        select(KnowledgeCard)
+        .where(or_(KnowledgeCard.title.ilike(like), KnowledgeCard.body_md.ilike(like)))
+        .order_by(KnowledgeCard.title)
     )
+    if limit is not None:
+        stmt = stmt.limit(limit).offset(offset)
+    return list(s.scalars(stmt))
+
+
+def count_search_cards(s: Session, q: str) -> int:
+    like = f"%{q}%"
+    return s.scalar(
+        select(func.count())
+        .select_from(KnowledgeCard)
+        .where(or_(KnowledgeCard.title.ilike(like), KnowledgeCard.body_md.ilike(like)))
+    ) or 0
 
 
 # --- card <-> article links ---

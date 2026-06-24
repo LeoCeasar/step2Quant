@@ -108,6 +108,7 @@ class ArticleOut(BaseModel):
     url: str
     published_at: datetime | None
     digest_sent_at: datetime | None
+    ai_summary: str | None = None
 
 
 class ArticleAnalysisOut(BaseModel):
@@ -234,6 +235,14 @@ class CardSummary(BaseModel):
     slug: str
     title: str
     card_type: CardType
+    updated_at: datetime
+
+
+class CardPage(BaseModel):
+    items: list[CardSummary]
+    total: int
+    limit: int
+    offset: int
 
 
 class CardDetail(BaseModel):

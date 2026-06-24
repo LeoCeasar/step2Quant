@@ -220,6 +220,34 @@ def test_openai_responses_client_posts_structured_output_request():
     assert data["final_signal_score"] == 8
 
 
+def test_openai_responses_client_can_use_chat_completions_json_mode():
+    captured = {}
+
+    def handler(request):
+        captured["url"] = str(request.url)
+        captured["body"] = json.loads(request.read())
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(_ai_response())}}]},
+        )
+
+    client = OpenAIResponsesClient(
+        api_key="sk-test",
+        model="glm-test",
+        base_url="https://api.example.com/v1",
+        api_style="chat_completions",
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+    data = client.analyze_article({"article": {"title": "SEC approves Bitcoin ETF"}})
+
+    assert captured["url"] == "https://api.example.com/v1/chat/completions"
+    assert captured["body"]["response_format"] == {"type": "json_object"}
+    assert captured["body"]["messages"][0]["role"] == "system"
+    assert captured["body"]["messages"][1]["role"] == "user"
+    assert data["category"] == "crypto_regulation"
+
+
 def test_openai_responses_client_rejects_non_json_provider_response():
     def handler(_request):
         return httpx.Response(200, text="")

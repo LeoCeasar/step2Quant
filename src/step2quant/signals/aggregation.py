@@ -5,14 +5,24 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from step2quant.core.models import Article, ArticleAnalysis, NewsCluster, NewsClusterArticle
+from step2quant.core.models import (
+    Article,
+    ArticleAnalysis,
+    EventCandidate,
+    NewsCluster,
+    NewsClusterArticle,
+)
 from step2quant.signals.similarity import cluster_candidate_key, token_similarity
 
 MATCH_WINDOW = timedelta(hours=48)
 MIN_TITLE_SIMILARITY = 70
+# A cluster is promoted to an event candidate (for human review) when it is
+# regime-flagged OR scores at/above this threshold. Tune to trade queue volume
+# against signal quality.
+MIN_CANDIDATE_SCORE = 7
 
 
 def assign_article_to_cluster(s: Session, article_id: UUID) -> NewsCluster:
@@ -194,3 +204,63 @@ def _analysis_title(article: Article, analysis: ArticleAnalysis) -> str:
 
 def _overlaps(left: set, right: set) -> bool:
     return bool(left and right and left.intersection(right))
+
+
+def auto_create_event_candidates(s: Session, *, min_score: int = MIN_CANDIDATE_SCORE) -> int:
+    """Promote qualifying signal clusters to event candidates for human review.
+
+    Trigger: the cluster is regime-flagged (per its representative article's
+    analysis) OR its ``final_signal_score`` is at/above ``min_score``. Created
+    rows have ``status='candidate'`` and still require human confirm/dismiss, so
+    this only feeds the review queue — it does not confirm anything. Idempotent:
+    clusters that already have a candidate/confirmed row are skipped.
+    """
+    stmt = (
+        select(NewsCluster)
+        .outerjoin(
+            ArticleAnalysis,
+            ArticleAnalysis.article_id == NewsCluster.representative_article_id,
+        )
+        .where(
+            or_(
+                NewsCluster.final_signal_score >= min_score,
+                ArticleAnalysis.regime_candidate.is_(True),
+            )
+        )
+    )
+    created = 0
+    for cluster in s.scalars(stmt):
+        already = s.scalars(
+            select(EventCandidate.id)
+            .where(
+                EventCandidate.cluster_id == cluster.id,
+                EventCandidate.status.in_(["candidate", "confirmed"]),
+            )
+            .limit(1)
+        ).first()
+        if already is not None:
+            continue
+        evidence = [
+            str(article_id)
+            for article_id in s.scalars(
+                select(NewsClusterArticle.article_id).where(
+                    NewsClusterArticle.cluster_id == cluster.id
+                )
+            )
+        ]
+        s.add(
+            EventCandidate(
+                cluster_id=cluster.id,
+                title=cluster.title,
+                summary=cluster.summary_zh or cluster.title,
+                event_type=cluster.category,
+                asset_classes=cluster.asset_classes,
+                impact_direction="unknown",
+                regime_score=min(max(round(cluster.final_signal_score / 2), 0), 5),
+                confidence="high" if cluster.final_signal_score >= 8 else "medium",
+                evidence_article_ids=evidence,
+                status="candidate",
+            )
+        )
+        created += 1
+    return created

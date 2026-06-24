@@ -38,6 +38,23 @@ Personal pipeline: trading ideas → executable strategies. Postgres-backed, Pyt
 - Frontend dev: `cd frontend && npm run dev` · build: `npm run build`
 - Migrations: `uv run alembic upgrade head`
 
+## Coding code of conduct (think BEFORE writing code)
+
+Before writing any new code, stop and ask:
+
+1. **Do I even need this code?** Is the behavior actually required now, or am I
+   speculating about a future need? Don't build it until it's needed (YAGNI).
+2. **Does code for this already exist?** Search the repo first — reuse an existing
+   function, helper, or pattern instead of writing a parallel one. (`core/` holds the
+   shared building blocks; check there before adding anything.)
+3. **Can a standard library or framework function do this?** Prefer the language
+   stdlib, SQLAlchemy, FastAPI, etc. over hand-rolled equivalents.
+4. **Is this the simplest thing that works?** Favor the most straightforward solution;
+   avoid extra abstraction, configuration, or generality "just in case" (KISS).
+
+Only write new code once 1–4 have been answered. The best code is the code you didn't
+have to write.
+
 ## codegraph workflow (REQUIRED before editing code)
 
 The `codegraph` CLI is installed (`~/.local/bin/codegraph`) and this repo is indexed at

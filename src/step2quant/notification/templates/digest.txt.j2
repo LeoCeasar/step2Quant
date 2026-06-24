@@ -5,6 +5,7 @@ step2Quant Daily — {{ run_date }}
 {% for a in group.items %}  - {{ a.title }}
     {{ a.url }}{% if a.published_at %}
     {{ a.published_at.strftime("%Y-%m-%d %H:%M UTC") }}{% endif %}
+{% if a.ai_summary %}    摘要: {{ a.ai_summary }}{% endif %}
 {% endfor %}
 {% endfor %}{% if failures %}
 Source failures:

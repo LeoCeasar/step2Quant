@@ -1,38 +1,47 @@
 <!doctype html>
-<html><head><meta charset="utf-8"></head>
-<body style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a;background:#fafafa;margin:0;padding:24px;">
-<table width="640" cellpadding="0" cellspacing="0" border="0" align="center" style="background:#fff;border:1px solid #e5e5e5;border-radius:8px;">
-  <tr><td style="padding:24px;">
-    <h1 style="font-size:20px;margin:0 0 4px;">step2Quant Daily — {{ run_date }}</h1>
-    <p style="color:#666;font-size:13px;margin:0 0 24px;">
-      {{ total }} new · {{ source_count }} sources{% if failures %} · {{ failures|length }} failed{% endif %}
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a;background:#f4f5f7;margin:0;padding:16px;">
+<table width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr><td align="center">
+<table width="640" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;width:100%;background:#fff;border:1px solid #e5e5e5;border-radius:12px;overflow:hidden;">
+  <tr><td style="padding:24px 24px 8px;">
+    <h1 style="font-size:20px;margin:0 0 4px;">step2Quant 每日动态 · {{ run_date }}</h1>
+    <p style="color:#6b7280;font-size:13px;margin:0;">
+      {{ total }} 篇 · {{ source_count }} 个来源{% if failures %} · {{ failures|length }} 个源失败{% endif %}
     </p>
+  </td></tr>
 
-    {% for group in groups %}
-      <h2 style="font-size:15px;border-bottom:1px solid #ddd;padding:8px 0;margin:0 0 4px;">
-        {{ group.source.name }}
-        <span style="color:#999;font-weight:normal;font-size:12px;">({{ group.items|length }})</span>
-      </h2>
-      <ul style="padding:0;list-style:none;margin:0 0 16px;">
-        {% for a in group.items %}
-        <li style="padding:6px 0;border-bottom:1px solid #f0f0f0;">
-          <a href="{{ a.url }}" style="color:#0a66c2;text-decoration:none;font-size:14px;">{{ a.title }}</a>
-          {% if a.published_at %}
-          <span style="color:#999;font-size:12px;display:block;margin-top:2px;">
-            {{ a.published_at.strftime("%Y-%m-%d %H:%M UTC") }}
-          </span>
-          {% endif %}
-        </li>
-        {% endfor %}
-      </ul>
+  {% for group in groups %}
+  <tr><td style="padding:8px 24px 0;">
+    <h2 style="font-size:14px;color:#111827;background:#f9fafb;border-left:3px solid #0a66c2;padding:6px 10px;margin:16px 0 8px;border-radius:4px;">
+      {{ group.source.name }}
+      <span style="color:#9ca3af;font-weight:normal;font-size:12px;">({{ group.items|length }})</span>
+    </h2>
+    {% for a in group.items %}
+    <div style="padding:10px 0;border-bottom:1px solid #f0f0f0;">
+      <a href="{{ a.url }}" style="color:#0a66c2;text-decoration:none;font-size:15px;font-weight:600;line-height:1.4;">{{ a.title }}</a>
+      {% if a.ai_summary %}
+      <p style="color:#374151;font-size:13px;line-height:1.6;margin:6px 0 0;">{{ a.ai_summary }}</p>
+      {% endif %}
+      {% if a.published_at %}
+      <span style="color:#9ca3af;font-size:12px;display:block;margin-top:4px;">{{ a.published_at.strftime("%Y-%m-%d %H:%M UTC") }}</span>
+      {% endif %}
+    </div>
     {% endfor %}
+  </td></tr>
+  {% endfor %}
 
-    {% if failures %}
-    <div style="background:#fff8e1;border-left:3px solid #f59e0b;padding:8px 12px;margin-top:16px;font-size:12px;color:#92400e;">
-      <strong>Source failures:</strong>
+  {% if failures %}
+  <tr><td style="padding:8px 24px 24px;">
+    <div style="background:#fff8e1;border-left:3px solid #f59e0b;padding:8px 12px;font-size:12px;color:#92400e;border-radius:4px;">
+      <strong>源失败:</strong>
       {% for f in failures %}{{ f.source }} ({{ f.error_short }}){% if not loop.last %}; {% endif %}{% endfor %}
     </div>
-    {% endif %}
   </td></tr>
+  {% endif %}
+
+  <tr><td style="padding:16px 24px 24px;color:#9ca3af;font-size:11px;">step2Quant · 自动生成</td></tr>
+</table>
+</td></tr>
 </table>
 </body></html>

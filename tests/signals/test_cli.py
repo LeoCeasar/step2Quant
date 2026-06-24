@@ -79,12 +79,13 @@ def test_run_pipeline_command_executes_score_analyze_and_cluster(monkeypatch):
     monkeypatch.setattr(cli, "score_pending_articles", fake_score)
     monkeypatch.setattr(cli, "analyze_pending_articles", fake_analyze)
     monkeypatch.setattr(cli, "rebuild_clusters", fake_rebuild)
+    monkeypatch.setattr(cli, "auto_create_event_candidates", lambda _s: 2)
 
     result = CliRunner().invoke(cli.main, ["run-pipeline", "--limit", "20"])
 
     assert result.exit_code == 0
     assert calls == [("score", 20), ("analyze", 20), ("rebuild", None)]
-    assert "scored 3, analyzed 2, created 1 clusters" in result.output
+    assert "scored 3, analyzed 2, created 1 clusters, 2 candidates" in result.output
 
 
 def test_run_pipeline_records_pipeline_run(monkeypatch):
@@ -110,6 +111,7 @@ def test_run_pipeline_records_pipeline_run(monkeypatch):
     monkeypatch.setattr(cli, "score_pending_articles", lambda _s, limit: 3)
     monkeypatch.setattr(cli, "analyze_pending_articles", lambda _s, _client, **_kwargs: 2)
     monkeypatch.setattr(cli, "rebuild_clusters", lambda _s, since=None: 1)
+    monkeypatch.setattr(cli, "auto_create_event_candidates", lambda _s: 0)
 
     result = CliRunner().invoke(cli.main, ["run-pipeline", "--limit", "20"])
 
@@ -138,19 +140,35 @@ def test_configured_ai_client_uses_openai_responses_settings():
 
     assert isinstance(client, OpenAIResponsesClient)
     assert client.model == "gpt-test"
+    assert client.api_style == "responses"
 
 
-def test_configured_ai_client_requires_api_key_when_enabled():
+def test_configured_ai_client_uses_chat_completions_api_style():
+    settings = Settings(
+        ai=AISettings(
+            enabled=True,
+            model="glm-test",
+            api_key="sk-test",
+            base_url="https://api.example.com/v1",
+            api_style="chat_completions",
+        )
+    )
+
+    client = cli._configured_ai_client(settings)
+
+    assert isinstance(client, OpenAIResponsesClient)
+    assert client.api_style == "chat_completions"
+
+
+def test_configured_ai_client_requires_api_key_when_enabled(monkeypatch):
     settings = Settings(ai=AISettings(enabled=True, model="gpt-test", api_key=""))
+    # Isolate from the developer's real config/secrets.env, which may carry a key.
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
 
     result = CliRunner().invoke(cli.main, ["analyze-pending"])
 
     assert result.exit_code != 0
-    assert cli._configured_ai_client
-    try:
-        cli._configured_ai_client(settings)
-    except Exception as exc:
-        assert "OPENAI_API_KEY" in str(exc)
+    assert "OPENAI_API_KEY" in result.output
 
 
 def test_doctor_reports_ai_configuration(monkeypatch):
@@ -175,6 +193,7 @@ def test_doctor_reports_ai_configuration(monkeypatch):
     assert "AI enabled: yes" in result.output
     assert "model: gpt-test" in result.output
     assert "base_url: https://api.example.com/v1" in result.output
+    assert "api_style: responses" in result.output
     assert "min_heuristic_score: 7" in result.output
 
 

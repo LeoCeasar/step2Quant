@@ -22,4 +22,6 @@ launchctl list | grep step2quant || true
 echo
 echo "Trigger a manual run with:"
 echo "  launchctl start com.step2quant.collector"
+echo "  launchctl start com.step2quant.signals"
+echo "  launchctl start com.step2quant.summarizer"
 echo "  launchctl start com.step2quant.notifier"

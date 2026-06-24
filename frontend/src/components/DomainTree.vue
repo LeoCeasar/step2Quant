@@ -27,6 +27,18 @@ function toggleDomain(domainId) {
   }
 }
 
+function openAll() {
+  router.push({ name: 'home' })
+}
+
+function openDomain(domain) {
+  openDomains.value = {
+    ...openDomains.value,
+    [domain.id]: true,
+  }
+  router.push({ name: 'domain', params: { domainSlug: domain.slug } })
+}
+
 function openTopic(topicId) {
   router.push({ name: 'topic', params: { topicId } })
 }
@@ -37,15 +49,18 @@ onMounted(load)
 <template>
   <aside class="tree">
     <div class="tree-title">知识分类</div>
+    <button data-test="all-domain" class="all-domain" type="button" @click="openAll">全部</button>
     <div v-if="loading" class="tree-muted">加载中...</div>
     <div v-for="d in domains" :key="d.id" class="domain">
-      <button class="domain-toggle" type="button" @click="toggleDomain(d.id)">
-        <span>{{ d.name }}</span>
+      <div class="domain-row">
+        <button class="domain-link" type="button" @click="openDomain(d)">{{ d.name }}</button>
+        <button class="domain-expand" type="button" :aria-label="`展开 ${d.name}`" @click="toggleDomain(d.id)">
         <span class="domain-meta">
           {{ (topicsByDomain[d.id] || []).length }}
           <span class="chevron" :class="{ open: openDomains[d.id] }">›</span>
         </span>
-      </button>
+        </button>
+      </div>
       <ul v-if="openDomains[d.id]" class="topic-list">
         <li v-for="t in (topicsByDomain[d.id] || [])" :key="t.id">
           <button class="topic-link" type="button" @click="openTopic(t.id)">{{ t.name }}</button>
@@ -74,23 +89,43 @@ onMounted(load)
   padding: 10px 0;
 }
 .domain { border-top: 1px solid #eef0f3; }
-.domain-toggle {
-  align-items: center;
+.all-domain,
+.domain-link,
+.domain-expand {
   background: transparent;
   border: 0;
-  color: #1f2937;
   cursor: pointer;
-  display: flex;
   font: inherit;
+}
+.all-domain {
+  color: #1f2937;
   font-size: 14px;
-  font-weight: 650;
-  justify-content: space-between;
-  min-height: 42px;
+  font-weight: 700;
+  min-height: 38px;
   padding: 0;
   text-align: left;
   width: 100%;
 }
-.domain-toggle:active { transform: translateY(1px); }
+.domain-row {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  min-height: 42px;
+}
+.domain-link {
+  color: #1f2937;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 0;
+  text-align: left;
+}
+.domain-expand {
+  padding: 0;
+}
+.all-domain:active,
+.domain-link:active,
+.domain-expand:active { transform: translateY(1px); }
 .domain-meta {
   align-items: center;
   color: #7b8494;

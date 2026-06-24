@@ -8,9 +8,10 @@ from sqlalchemy import func, select
 from step2quant.core.config import load_settings
 from step2quant.core.db import create_engine_from_url, session_scope
 from step2quant.core.models import Article, ArticleAnalysis, PipelineRun, Source
-from step2quant.signals.aggregation import rebuild_clusters
+from step2quant.signals.aggregation import auto_create_event_candidates, rebuild_clusters
 from step2quant.signals.ai import OpenAIResponsesClient, analyze_pending_articles
 from step2quant.signals.scoring import score_pending_articles
+from step2quant.signals.summary import summarize_pending_articles
 
 
 @click.group()
@@ -43,6 +44,23 @@ def analyze_pending(limit: int) -> None:
             model=settings.ai.model or None,
         )
     click.echo(f"analyzed {count} pending articles")
+
+
+@main.command("summarize-pending")
+@click.option("--limit", default=100, show_default=True, type=int)
+@click.option("--max-age-days", default=7, show_default=True, type=int)
+def summarize_pending(limit: int, max_age_days: int) -> None:
+    settings = load_settings()
+    client = _configured_ai_client(settings)
+    engine = create_engine_from_url(settings.db_url)
+    with session_scope(engine) as s:
+        count = summarize_pending_articles(
+            s,
+            client,
+            limit=limit,
+            max_age_days=max_age_days,
+        )
+    click.echo(f"summarized {count} articles")
 
 
 @main.command("rebuild-clusters")
@@ -83,6 +101,7 @@ def run_pipeline(limit: int) -> None:
                 model=settings.ai.model or None,
             )
             clusters = rebuild_clusters(s)
+            candidates = auto_create_event_candidates(s)
             run.status = "success"
             run.scored_count = scored
             run.analyzed_count = analyzed
@@ -94,11 +113,15 @@ def run_pipeline(limit: int) -> None:
             scored = run.scored_count
             analyzed = run.analyzed_count
             clusters = run.cluster_count
+            candidates = 0
         finally:
             run.finished_at = datetime.now(UTC)
     if failure is not None:
         raise click.ClickException(str(failure))
-    click.echo(f"scored {scored}, analyzed {analyzed}, created {clusters} clusters")
+    click.echo(
+        f"scored {scored}, analyzed {analyzed}, "
+        f"created {clusters} clusters, {candidates} candidates"
+    )
 
 
 @main.command("doctor")
@@ -109,6 +132,7 @@ def doctor(live: bool) -> None:
     click.echo(f"AI enabled: {'yes' if settings.ai.enabled else 'no'}")
     click.echo(f"model: {settings.ai.model or '(unset)'}")
     click.echo(f"base_url: {settings.ai.base_url or 'https://api.openai.com/v1'}")
+    click.echo(f"api_style: {settings.ai.api_style}")
     click.echo(f"min_heuristic_score: {settings.ai.min_heuristic_score}")
     click.echo(f"max_articles_per_run: {settings.ai.max_articles_per_run}")
     if not live:
@@ -171,6 +195,7 @@ def _configured_ai_client(settings):
         api_key=settings.ai.api_key,
         model=settings.ai.model,
         base_url=settings.ai.base_url or "https://api.openai.com/v1",
+        api_style=settings.ai.api_style,
     )
 
 
@@ -181,6 +206,10 @@ def _validate_ai_settings(settings) -> None:
         raise click.ClickException("STEP2QUANT_OPENAI_API_KEY is required for AI analysis")
     if not settings.ai.model:
         raise click.ClickException("STEP2QUANT_AI_MODEL is required for AI analysis")
+    if settings.ai.api_style not in {"responses", "chat_completions"}:
+        raise click.ClickException(
+            "STEP2QUANT_AI_API_STYLE must be 'responses' or 'chat_completions'"
+        )
 
 
 if __name__ == "__main__":

@@ -9,7 +9,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "katex": "^0.17.0",
     "markdown-it": "^14.1.0",
+    "markdown-it-texmath": "^1.0.0",
     "vue": "^3.4.0",
     "vue-router": "^4.3.0"
   },

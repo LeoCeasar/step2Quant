@@ -13,9 +13,17 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- Stage 2: shared Python base (deps + app + migrations + config) ----------
-FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS base
+# uv normally ships as ghcr.io/astral-sh/uv, but ghcr.io is unreachable on some
+# networks (connection reset -> "EOF" pulling the manifest). docker.io works (via the
+# daemon's registry mirror), but pypi.org is reset too, so install uv and all deps
+# from a reachable PyPI mirror. Override for other networks:
+#   docker compose build --build-arg PYPI_INDEX=https://pypi.org/simple
+FROM python:3.12-slim-bookworm AS base
+ARG PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple
+RUN pip install --no-cache-dir --index-url "$PYPI_INDEX" uv
 
-ENV PYTHONUNBUFFERED=1 \
+ENV UV_DEFAULT_INDEX=$PYPI_INDEX \
+    PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/app/.venv \

@@ -1,26 +1,51 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '@/api'
+
+const PAGE_SIZE = 24
 
 const props = defineProps({ topicId: { type: String, required: true } })
 const emit = defineEmits(['open-card'])
-const cards = ref([])
+const page = ref({ items: [], total: 0, limit: PAGE_SIZE, offset: 0 })
 const loading = ref(true)
 const error = ref('')
 
-async function load() {
+const cards = computed(() => page.value.items)
+const pageStart = computed(() => page.value.total ? page.value.offset + 1 : 0)
+const pageEnd = computed(() => Math.min(page.value.offset + cards.value.length, page.value.total))
+const canPrev = computed(() => page.value.offset > 0)
+const canNext = computed(() => page.value.offset + page.value.limit < page.value.total)
+
+function normalizePage(payload, offset) {
+  if (Array.isArray(payload)) {
+    return { items: payload, total: payload.length, limit: PAGE_SIZE, offset: 0 }
+  }
+  return payload || { items: [], total: 0, limit: PAGE_SIZE, offset }
+}
+
+async function load(offset = 0) {
   loading.value = true
   error.value = ''
   try {
-    cards.value = await api.cardsForTopic(props.topicId)
+    const payload = await api.cardsForTopic(props.topicId, { limit: PAGE_SIZE, offset })
+    page.value = normalizePage(payload, offset)
   } catch (e) {
     error.value = e.message
   } finally {
     loading.value = false
   }
 }
-onMounted(load)
-watch(() => props.topicId, load)
+
+function previousPage() {
+  if (canPrev.value) load(Math.max(0, page.value.offset - page.value.limit))
+}
+
+function nextPage() {
+  if (canNext.value) load(page.value.offset + page.value.limit)
+}
+
+onMounted(() => load())
+watch(() => props.topicId, () => load())
 </script>
 
 <template>
@@ -44,6 +69,14 @@ watch(() => props.topicId, load)
       </button>
     </div>
     <p v-else class="state">该主题暂无卡片。</p>
+
+    <nav v-if="page.total > page.limit" class="pagination" aria-label="卡片分页">
+      <span>第 {{ pageStart }}-{{ pageEnd }} 张 / 共 {{ page.total }} 张</span>
+      <div class="pagination-actions">
+        <button data-test="prev-page" type="button" :disabled="!canPrev || loading" @click="previousPage">上一页</button>
+        <button data-test="next-page" type="button" :disabled="!canNext || loading" @click="nextPage">下一页</button>
+      </div>
+    </nav>
   </div>
 </template>
 
@@ -118,9 +151,37 @@ h2 { font-size: 24px; line-height: 1.15; margin: 0; }
   margin: 24px 0 0;
 }
 .error { color: #b91c1c; }
+.pagination {
+  align-items: center;
+  color: #64748b;
+  display: flex;
+  font-size: 13px;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.pagination-actions {
+  display: flex;
+  gap: 8px;
+}
+.pagination button {
+  background: #fff;
+  border: 1px solid #cfd6e1;
+  border-radius: 6px;
+  color: #1f2937;
+  cursor: pointer;
+  font: inherit;
+  min-height: 34px;
+  padding: 0 12px;
+}
+.pagination button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 
 @media (max-width: 640px) {
   .topic-head { align-items: flex-start; flex-direction: column; }
   .new-card { width: fit-content; }
+  .pagination { align-items: flex-start; flex-direction: column; }
 }
 </style>

@@ -209,3 +209,14 @@ def test_thesis_tracker_missing_kill_criteria_audits_fail(session):
     session.commit()
     result = generate_report(session, report.id)
     assert any(a.checks.get("specialist_validation_failed") for a in result.audits)
+
+
+def test_company_report_body_includes_real_sentiment(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    assert "情绪标签" in result.body_md
+    assert "目标价" in result.body_md

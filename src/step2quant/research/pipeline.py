@@ -36,6 +36,10 @@ from step2quant.research.quality_screen import (
     CompanyQualityInput,
     rank_quality_screen,
 )
+from step2quant.research.render_sections import (
+    render_sentiment_section,
+    render_valuation_section,
+)
 from step2quant.research.sentiment import (
     SentimentEvidence,
     SentimentSummary,
@@ -486,7 +490,9 @@ def render_stage(ctx: PipelineContext) -> None:
         {"title": report.title, "subject_name": report.subject_name, "ticker": report.ticker,
          "market": report.market, "recommendation": report.recommendation or "insufficient_data",
          "confidence": report.confidence or "low", "evidence_rows": evidence_rows,
-         "agent_rows": agent_rows},
+         "agent_rows": agent_rows,
+         "sentiment_section": render_sentiment_section(report.structured.get("sentiment")),
+         "valuation_section": render_valuation_section(report.structured.get("valuation"))},
     )
     for warning in audit_required_sections(template_key, report.body_md):
         report.audits.append(

@@ -119,3 +119,27 @@ def test_expired_sentiment_gets_warn(session):
     audits = build_report_audits(report, now=datetime(2026, 6, 25, tzinfo=UTC))
 
     assert any(audit.status == "warn" and audit.checks.get("sentiment_expired") for audit in audits)
+
+
+from step2quant.research.audit import run_workflow_audit_checks  # noqa: E402
+
+
+class _Report:
+    def __init__(self, structured):
+        self.structured = structured
+        self.evidence_items = []
+        self.recommendation = None
+        self.confidence = None
+
+
+def test_sentiment_freshness_check_warns_when_expired():
+    report = _Report({"sentiment": {"expires_at": "2020-01-01T00:00:00+00:00"}})
+    audits = run_workflow_audit_checks(report, ("sentiment_freshness",),
+                                       now=datetime(2026, 1, 1, tzinfo=UTC))
+    assert any(a.checks.get("sentiment_expired") for a in audits)
+
+
+def test_unknown_check_names_are_skipped():
+    report = _Report({})
+    assert run_workflow_audit_checks(report, ("nonexistent_check",),
+                                     now=datetime(2026, 1, 1, tzinfo=UTC)) == []

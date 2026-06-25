@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 
 from step2quant.core.models import ResearchAudit, ResearchReport
@@ -71,4 +72,45 @@ def build_report_audits(report: ResearchReport, *, now: datetime) -> list[Resear
             )
         )
 
+    return audits
+
+
+def _check_sentiment_freshness(report: ResearchReport, now: datetime) -> list[ResearchAudit]:
+    sentiment = report.structured.get("sentiment", {})
+    expires_at = sentiment.get("expires_at")
+    if expires_at and datetime.fromisoformat(expires_at) < now:
+        return [ResearchAudit(status="warn", checks={"sentiment_expired": True},
+                              notes="Market sentiment window has expired.")]
+    return []
+
+
+def _check_earnings_evidence(report: ResearchReport, now: datetime) -> list[ResearchAudit]:
+    if not any(item.source_type in {"official_filing", "investor_relations"}
+               for item in report.evidence_items):
+        return [ResearchAudit(status="warn", checks={"missing_earnings_evidence": True},
+                              notes="Earnings report lacks filing/IR evidence.")]
+    return []
+
+
+AUDIT_CHECK_REGISTRY: dict[str, Callable[[ResearchReport, datetime], list[ResearchAudit]]] = {
+    "sentiment_freshness": _check_sentiment_freshness,
+    "earnings_evidence": _check_earnings_evidence,
+}
+
+
+def run_workflow_audit_checks(
+    report: ResearchReport, audit_check_names, *, now: datetime
+) -> list[ResearchAudit]:
+    audits: list[ResearchAudit] = []
+    seen: set[str] = set()
+    for name in audit_check_names:
+        check = AUDIT_CHECK_REGISTRY.get(name)
+        if check is None:
+            continue
+        for audit in check(report, now):
+            signature = repr(sorted(audit.checks.items()))
+            if signature in seen:
+                continue
+            seen.add(signature)
+            audits.append(audit)
     return audits

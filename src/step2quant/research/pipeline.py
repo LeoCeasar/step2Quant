@@ -15,7 +15,7 @@ from step2quant.core.models import (
 )
 from step2quant.research.agents import AGENT_REGISTRY
 from step2quant.research.ai import ResearchAIClient, run_structured_agent
-from step2quant.research.audit import build_report_audits
+from step2quant.research.audit import build_report_audits, run_workflow_audit_checks
 from step2quant.research.evidence import (
     EvidenceCandidate,
     EvidenceProvider,
@@ -464,6 +464,10 @@ def audit_stage(ctx: PipelineContext) -> None:
     # report.structured is already populated by earlier stages, so these checks fire for real.
     report.audits.extend(build_report_audits(report, now=ctx.now))
     report.audits.extend(ctx.specialist_audits)
+    existing = {repr(sorted(a.checks.items())) for a in report.audits}
+    for audit in run_workflow_audit_checks(report, ctx.workflow.audit_checks, now=ctx.now):
+        if repr(sorted(audit.checks.items())) not in existing:
+            report.audits.append(audit)
 
 
 def render_stage(ctx: PipelineContext) -> None:

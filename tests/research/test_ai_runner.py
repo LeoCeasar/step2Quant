@@ -1,5 +1,6 @@
 from step2quant.research import repository
-from step2quant.research.ai import FakeAIClient
+from step2quant.research.agents import AGENT_REGISTRY
+from step2quant.research.ai import FakeAIClient, run_structured_agent
 from step2quant.research.generator import generate_report
 
 
@@ -94,3 +95,16 @@ def test_synthesis_agent_receives_prior_agent_outputs(session):
     report_writer_call = client.calls["report_writer"]
     assert "business_quality" in report_writer_call["upstream_outputs"]
     assert "risk_red_team" in report_writer_call["upstream_outputs"]
+
+
+def test_non_dict_claims_recorded_as_failure_not_crash():
+    spec = AGENT_REGISTRY["evidence_analyst"]
+    client = FakeAIClient(responses={
+        "evidence_analyst": {"content_md": "x", "claims": ["not a dict"]}
+    })
+    result = run_structured_agent(
+        agent=spec, client=client, report_context={}, evidence_context=[],
+        upstream_outputs={}, valid_evidence_ids=set(),
+    )
+    assert result.failed is True
+    assert result.structured["status"] == "failed"

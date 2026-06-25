@@ -126,6 +126,8 @@ def _parse_agent_payload(raw: str | dict) -> dict:
 
 def _validate_claim_evidence(payload: dict, valid_evidence_ids: set[str]) -> None:
     for claim in payload.get("claims", []):
+        if not isinstance(claim, dict):
+            raise ValueError(f"claim must be a JSON object, got {type(claim).__name__}")
         for evidence_id in claim.get("evidence_ids", []):
             if evidence_id not in valid_evidence_ids:
                 raise ValueError(f"invalid evidence reference: {evidence_id}")

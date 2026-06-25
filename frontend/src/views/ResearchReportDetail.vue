@@ -22,6 +22,7 @@ const localContextEvidence = computed(() => (
   report.value?.evidence_items || []
 ).filter((item) => item.source_type === 'local_context'))
 const sentiment = computed(() => report.value?.structured?.sentiment || null)
+const valuation = computed(() => report.value?.structured?.valuation || null)
 
 async function loadReport() {
   report.value = await api.getResearchReport(props.id)
@@ -77,6 +78,7 @@ onMounted(loadReport)
           <button class="export-md" :disabled="!canExport" @click="exportReport('md')">导出 Markdown</button>
           <button class="export-docx" :disabled="!canExport" @click="exportReport('docx')">导出 DOCX</button>
           <button class="export-pptx" :disabled="!canExport" @click="exportReport('pptx')">导出 PPT</button>
+          <button class="export-xlsx" :disabled="!canExport" @click="exportReport('xlsx')">导出 Excel</button>
         </div>
       </div>
     </header>
@@ -131,6 +133,25 @@ onMounted(loadReport)
     </section>
 
     <section class="panel">
+      <h2>估值</h2>
+      <div v-if="valuation" class="artifact">
+        <strong>状态：{{ valuation.status }}</strong>
+        <table v-if="valuation.three_scenario && valuation.three_scenario.length" class="scenario-table">
+          <thead>
+            <tr><th>情景</th><th>目标价</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, i) in valuation.three_scenario" :key="i">
+              <td>{{ row.label }}</td>
+              <td>{{ row.price }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-else class="muted">暂无估值。</p>
+    </section>
+
+    <section class="panel">
       <h2>审计</h2>
       <article v-for="audit in report.audits" :key="audit.id" class="artifact">
         <strong>{{ audit.status }}</strong>
@@ -167,6 +188,9 @@ textarea { width: 100%; min-height: 84px; padding: 10px; border: 1px solid #d1d5
 .error { color: #b91c1c; }
 .download-link { color: #1f2937; }
 .download-link a { color: #2563eb; }
+.scenario-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+.scenario-table th, .scenario-table td { text-align: left; padding: 6px 10px; border: 1px solid #e5e7eb; }
+.scenario-table th { background: #f9fafb; font-weight: 600; }
 
 @media (max-width: 760px) {
   .detail-head { display: block; }

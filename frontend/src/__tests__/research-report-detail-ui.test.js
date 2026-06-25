@@ -64,4 +64,57 @@ describe('ResearchReportDetail', () => {
 
     expect(api.createResearchExport).toHaveBeenCalledWith('r1', 'docx')
   })
+
+  it('shows XLSX export button when audits do not fail', async () => {
+    api.getResearchReport.mockResolvedValue({
+      ...report,
+      body_md: '# Ready',
+      audits: [{ id: 'u1', status: 'pass', notes: '' }],
+      structured: {
+        sentiment: { sentiment_label: 'positive', score: 0.8, drivers: ['strong earnings'], contradictions: [] },
+        valuation: { status: 'ready', three_scenario: [{ label: 'bull', price: 100 }] },
+      },
+    })
+
+    const wrapper = mount(ResearchReportDetail, { props: { id: 'r1' } })
+    await flushPromises()
+
+    expect(wrapper.find('.export-xlsx').exists()).toBe(true)
+    expect(wrapper.find('.export-xlsx').attributes('disabled')).toBeUndefined()
+  })
+
+  it('renders sentiment and valuation panels from structured data', async () => {
+    api.getResearchReport.mockResolvedValue({
+      ...report,
+      body_md: '# Ready',
+      audits: [],
+      structured: {
+        sentiment: { sentiment_label: 'bullish', score: 0.75, drivers: ['revenue beat'], contradictions: ['margin pressure'] },
+        valuation: { status: 'ready', three_scenario: [
+          { label: 'bull', price: 120 },
+          { label: 'base', price: 90 },
+          { label: 'bear', price: 60 },
+        ] },
+      },
+    })
+
+    const wrapper = mount(ResearchReportDetail, { props: { id: 'r1' } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('bullish')
+    expect(wrapper.text()).toContain('revenue beat')
+    expect(wrapper.text()).toContain('margin pressure')
+    expect(wrapper.text()).toContain('ready')
+    expect(wrapper.text()).toContain('bull')
+    expect(wrapper.text()).toContain('base')
+    expect(wrapper.text()).toContain('bear')
+  })
+
+  it('shows 暂无 hints when structured data is absent', async () => {
+    const wrapper = mount(ResearchReportDetail, { props: { id: 'r1' } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('暂无市场情绪')
+    expect(wrapper.text()).toContain('暂无估值')
+  })
 })

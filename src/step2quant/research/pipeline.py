@@ -1,0 +1,184 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from sqlalchemy.orm import Session
+
+from step2quant.core.models import (
+    ResearchAgentOutput,
+    ResearchAudit,
+    ResearchEvidence,
+    ResearchReport,
+)
+from step2quant.research.agents import AGENT_REGISTRY
+from step2quant.research.ai import ResearchAIClient, run_structured_agent
+from step2quant.research.audit import build_report_audits
+from step2quant.research.evidence import (
+    EvidenceCandidate,
+    EvidenceProvider,
+    collect_external_evidence,
+)
+from step2quant.research.templates import (
+    TEMPLATE_NAMES,
+    audit_required_sections,
+    render_report_template,
+)
+from step2quant.research.workflows import ResearchWorkflow
+
+
+@dataclass
+class PipelineContext:
+    s: Session
+    report: ResearchReport
+    workflow: ResearchWorkflow
+    ai_client: ResearchAIClient
+    providers: list[EvidenceProvider]
+    now: datetime
+    user_notes: str | None = None
+    evidence: list[EvidenceCandidate] = field(default_factory=list)
+    report_context: dict = field(default_factory=dict)
+    evidence_context: list[dict] = field(default_factory=list)
+    valid_evidence_ids: set[str] = field(default_factory=set)
+    upstream_outputs: dict[str, dict] = field(default_factory=dict)
+    failed_agents: list[str] = field(default_factory=list)
+    specialist_recommendation: tuple[str, str] | None = None
+    warnings: list[str] = field(default_factory=list)
+
+
+def _template_key(workflow: ResearchWorkflow) -> str:
+    return workflow.template_key if workflow.template_key in TEMPLATE_NAMES else "company_deep_dive"
+
+
+def evidence_stage(ctx: PipelineContext) -> None:
+    report = ctx.report
+    ctx.evidence = collect_external_evidence(
+        subject_name=report.subject_name,
+        ticker=report.ticker,
+        market=report.market,
+        providers=ctx.providers,
+        include_local_context=False,
+        warnings=ctx.warnings,
+    )
+    report.evidence_items.clear()
+    for item in ctx.evidence:
+        report.evidence_items.append(
+            ResearchEvidence(
+                source_type=item.source_type, article_id=item.article_id,
+                cluster_id=item.cluster_id, card_id=item.card_id, event_id=item.event_id,
+                title=item.title, url=item.url, published_at=item.published_at,
+                retrieved_at=item.retrieved_at, claim=item.claim, confidence=item.confidence,
+                metric_name=item.metric_name, metric_value=item.metric_value,
+                metric_unit=item.metric_unit,
+            )
+        )
+    ctx.s.flush()
+    ctx.report_context = {
+        "report_id": str(report.id), "report_type": report.report_type,
+        "subject_name": report.subject_name, "ticker": report.ticker, "market": report.market,
+        "user_notes": ctx.user_notes,
+    }
+    ctx.evidence_context = [
+        {"id": str(item.id), "source_type": item.source_type, "title": item.title,
+         "url": item.url, "claim": item.claim, "confidence": item.confidence}
+        for item in report.evidence_items
+    ]
+    ctx.valid_evidence_ids = {item["id"] for item in ctx.evidence_context}
+
+
+def agent_stage(ctx: PipelineContext) -> None:
+    # Sequential loop preserved here in Task 1; replaced by the orchestrator in Task 2.
+    ctx.report.agent_outputs.clear()
+    for agent_key in ctx.workflow.agent_keys:
+        spec = AGENT_REGISTRY[agent_key]
+        result = run_structured_agent(
+            agent=spec, client=ctx.ai_client, report_context=ctx.report_context,
+            evidence_context=ctx.evidence_context, upstream_outputs=ctx.upstream_outputs,
+            valid_evidence_ids=ctx.valid_evidence_ids,
+        )
+        if result.failed:
+            ctx.failed_agents.append(agent_key)
+        ctx.report.agent_outputs.append(
+            ResearchAgentOutput(
+                agent_key=agent_key, role=spec.role, source_project=spec.source_project,
+                conclusion=result.conclusion, score=result.score, confidence=result.confidence,
+                content_md=result.content_md, structured=result.structured,
+            )
+        )
+        ctx.upstream_outputs[agent_key] = {
+            "conclusion": result.conclusion, "confidence": result.confidence,
+            "content_md": result.content_md, "structured": result.structured,
+        }
+
+
+def recommendation_stage(ctx: PipelineContext) -> None:
+    # Stub preserved in Task 1; replaced by the real engine in Task 6.
+    evidence = ctx.evidence
+    if not evidence:
+        rec, conf = "insufficient_data", "low"
+    else:
+        rec, conf = "watch", "medium"
+    ctx.report.recommendation, ctx.report.confidence = rec, conf
+
+
+def audit_stage(ctx: PipelineContext) -> None:
+    report = ctx.report
+    report.audits.clear()
+    report.audits.append(
+        ResearchAudit(
+            status="warn" if report.recommendation == "insufficient_data" else "pass",
+            checks={"has_evidence": bool(ctx.evidence), "has_agent_outputs": True,
+                    "has_source_citations": bool(ctx.evidence)},
+            notes="Baseline audit.",
+        )
+    )
+    for agent_key in ctx.failed_agents:
+        report.audits.append(
+            ResearchAudit(status="warn", checks={"agent_failed": True, "agent_key": agent_key},
+                          notes=f"{agent_key} failed during structured AI generation.")
+        )
+    for warning in ctx.warnings:
+        report.audits.append(
+            ResearchAudit(status="warn", checks={"pipeline_warning": True}, notes=warning)
+        )
+    # report.structured is already populated by earlier stages, so these checks fire for real.
+    report.audits.extend(build_report_audits(report, now=ctx.now))
+
+
+def render_stage(ctx: PipelineContext) -> None:
+    report = ctx.report
+    evidence_rows = "\n".join(
+        f"| {idx + 1} | {item.title} | {item.claim} | {item.confidence} |"
+        for idx, item in enumerate(ctx.evidence)
+    ) or "| - | 暂无外部证据 | 需要补充财报、公告、数据源和行业资料 | low |"
+    agent_rows = "\n".join(
+        f"| {o.agent_key} | {o.source_project} | {o.conclusion or '-'} | {o.confidence} |"
+        for o in report.agent_outputs
+    )
+    template_key = _template_key(ctx.workflow)
+    report.body_md = render_report_template(
+        template_key,
+        {"title": report.title, "subject_name": report.subject_name, "ticker": report.ticker,
+         "market": report.market, "recommendation": report.recommendation or "insufficient_data",
+         "confidence": report.confidence or "low", "evidence_rows": evidence_rows,
+         "agent_rows": agent_rows},
+    )
+    for warning in audit_required_sections(template_key, report.body_md):
+        report.audits.append(
+            ResearchAudit(status="warn", checks={"missing_required_section": True}, notes=warning)
+        )
+
+
+def run_pipeline(ctx: PipelineContext) -> None:
+    evidence_stage(ctx)
+    agent_stage(ctx)
+    recommendation_stage(ctx)
+    # report.structured must be populated before audit_stage
+    # (sentiment/valuation keys are added in later tasks).
+    ctx.report.structured = {
+        **ctx.report.structured,
+        "user_notes": ctx.user_notes,
+        "evidence_count": len(ctx.evidence),
+    }
+    audit_stage(ctx)
+    render_stage(ctx)

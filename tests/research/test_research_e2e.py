@@ -117,3 +117,48 @@ def test_multiple_report_types_can_coexist(client):
     assert earnings.status_code == 201
     listed = client.get("/api/research/reports").json()
     assert {item["report_type"] for item in listed} >= {"company_deep_dive", "earnings_update"}
+
+
+ALL_TYPES_AND_BRIEFS = [
+    ("company_deep_dive", {}),
+    ("earnings_update", {"reporting_period": "2026Q1"}),
+    ("industry_funnel", {"industry_or_theme": "AI 芯片"}),
+    ("ic_memo", {"decision_under_review": "建仓 5%"}),
+    ("price_move", {"event_date": "2026-01-10"}),
+    ("management_deep_dive", {}),
+    ("private_company_research", {"has_financials": True}),
+    ("quality_screen", {"companies": [
+        {"name": "A", "ticker": "A", "metrics": {"roe": 0.2, "debt_to_equity": 0.3},
+         "evidence_by_metric": {"fcf": ["e1"]}}]}),
+    ("portfolio_review", {"holdings": [
+        {"ticker": "AAA", "weight": 1.0, "country": "US", "sector": "Tech"}]}),
+    ("thesis_tracker", {"original_thesis": "moat", "kill_criteria": ["-20% rev"]}),
+]
+
+
+@pytest.mark.parametrize("report_type, brief", ALL_TYPES_AND_BRIEFS)
+def test_all_report_types_generate(client, report_type, brief):
+    created = client.post(
+        "/api/research/reports",
+        json={"report_type": report_type, "subject_name": "Subject", "brief": brief},
+    )
+    assert created.status_code == 201, created.text
+    report_id = created.json()["id"]
+    generated = client.post(f"/api/research/reports/{report_id}/generate", json={})
+    assert generated.status_code == 200, generated.text
+    body = generated.json()
+    assert body["status"] == "ready"
+    assert body["agent_outputs"]
+
+
+def test_live_generation_records_agent_runs_and_structured(session):
+    from step2quant.research import repository
+    from step2quant.research.generator import generate_report
+    report = repository.create_report(session, report_type="company_deep_dive",
+                                      subject_name="Tencent", ticker="0700", market="HK",
+                                      title=None, brief={})
+    session.commit()
+    result = generate_report(session, report.id)
+    assert result.agent_runs
+    assert "sentiment" in result.structured
+    assert "valuation" in result.structured

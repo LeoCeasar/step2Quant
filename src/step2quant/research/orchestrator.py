@@ -8,7 +8,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from step2quant.core.models import ResearchAgentRun
+from step2quant.core.models import ResearchAgentRun, ResearchReport
 from step2quant.research.repository import get_report
 
 
@@ -19,6 +19,11 @@ class AgentExecutionResult:
 
 
 AgentRunner = Callable[[str, dict[str, dict]], AgentExecutionResult]
+
+
+def runs_by_key(report: ResearchReport) -> dict[str, ResearchAgentRun]:
+    return {run.agent_key: run for run in report.agent_runs}
+
 
 REQUIRED_AGENT_KEYS = {"evidence_analyst"}
 SYNTHESIS_AGENT_KEYS = {"report_writer"}

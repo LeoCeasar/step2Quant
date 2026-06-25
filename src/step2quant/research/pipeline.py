@@ -19,6 +19,11 @@ from step2quant.research.evidence import (
     EvidenceProvider,
     collect_external_evidence,
 )
+from step2quant.research.orchestrator import (
+    AgentExecutionResult,
+    run_agent_orchestration,
+    runs_by_key,
+)
 from step2quant.research.templates import (
     TEMPLATE_NAMES,
     audit_required_sections,
@@ -87,28 +92,35 @@ def evidence_stage(ctx: PipelineContext) -> None:
 
 
 def agent_stage(ctx: PipelineContext) -> None:
-    # Sequential loop preserved here in Task 1; replaced by the orchestrator in Task 2.
-    ctx.report.agent_outputs.clear()
-    for agent_key in ctx.workflow.agent_keys:
+    output_rows: dict[str, ResearchAgentOutput] = {}
+
+    def runner(agent_key: str, upstream: dict[str, dict]) -> AgentExecutionResult:
         spec = AGENT_REGISTRY[agent_key]
         result = run_structured_agent(
             agent=spec, client=ctx.ai_client, report_context=ctx.report_context,
-            evidence_context=ctx.evidence_context, upstream_outputs=ctx.upstream_outputs,
+            evidence_context=ctx.evidence_context, upstream_outputs=upstream,
             valid_evidence_ids=ctx.valid_evidence_ids,
         )
-        if result.failed:
-            ctx.failed_agents.append(agent_key)
-        ctx.report.agent_outputs.append(
-            ResearchAgentOutput(
-                agent_key=agent_key, role=spec.role, source_project=spec.source_project,
-                conclusion=result.conclusion, score=result.score, confidence=result.confidence,
-                content_md=result.content_md, structured=result.structured,
-            )
+        output_rows[agent_key] = ResearchAgentOutput(
+            agent_key=agent_key, role=spec.role, source_project=spec.source_project,
+            conclusion=result.conclusion, score=result.score, confidence=result.confidence,
+            content_md=result.content_md, structured=result.structured,
         )
-        ctx.upstream_outputs[agent_key] = {
-            "conclusion": result.conclusion, "confidence": result.confidence,
-            "content_md": result.content_md, "structured": result.structured,
-        }
+        if result.failed:
+            raise RuntimeError(f"{agent_key} failed during structured AI generation.")
+        return AgentExecutionResult(agent_key=agent_key, output=result.structured)
+
+    ctx.upstream_outputs = run_agent_orchestration(
+        ctx.s, ctx.report.id, agent_keys=list(ctx.workflow.agent_keys),
+        runner=runner, synchronous=True,
+    )
+    ctx.report.agent_outputs.clear()
+    ctx.report.agent_outputs.extend(
+        output_rows[key] for key in ctx.workflow.agent_keys if key in output_rows
+    )
+    ctx.failed_agents = [
+        key for key, run in runs_by_key(ctx.report).items() if run.status == "failed"
+    ]
 
 
 def recommendation_stage(ctx: PipelineContext) -> None:

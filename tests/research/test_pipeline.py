@@ -124,3 +124,14 @@ def test_low_confidence_buy_is_audited_fail(session):
     })
     result = generate_report(session, report.id, ai_client=client)
     assert any(a.checks.get("low_confidence_buy") for a in result.audits)
+
+
+def test_management_report_audits_missing_governance(session):
+    report = repository.create_report(
+        session, report_type="management_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    assert result.structured.get("specialist", {}).get("manager_scope") == "company_level"
+    assert any(a.checks.get("missing_governance_evidence") for a in result.audits)

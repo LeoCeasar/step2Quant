@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -45,6 +46,12 @@ from step2quant.research.valuation import (
     validate_comps,
 )
 from step2quant.research.workflows import ResearchWorkflow
+from step2quant.research.workflows_management import (
+    ManagementClaim,
+    ManagementEvidence,
+    audit_management_claims,
+    build_management_context,
+)
 
 
 @dataclass
@@ -63,6 +70,7 @@ class PipelineContext:
     upstream_outputs: dict[str, dict] = field(default_factory=dict)
     failed_agents: list[str] = field(default_factory=list)
     specialist_recommendation: tuple[str, str] | None = None
+    specialist_audits: list[ResearchAudit] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -245,6 +253,49 @@ def valuation_stage(ctx: PipelineContext) -> None:
     ctx.report.structured["valuation"] = structured
 
 
+def handle_management(ctx: PipelineContext) -> None:
+    evidence = [
+        ManagementEvidence(id=str(item.id), source_type=item.source_type,
+                           title=item.title, url=item.url or "")
+        for item in ctx.report.evidence_items
+    ]
+    raw_claims = ctx.upstream_outputs.get("management_quality", {}).get("claims", [])
+    claims = [
+        ManagementClaim(claim_type=c.get("claim_type", ""), text=c.get("text", ""),
+                        evidence_ids=list(c.get("evidence_ids", [])))
+        for c in raw_claims if isinstance(c, dict)
+    ]
+    ctx.specialist_audits.extend(audit_management_claims(evidence=evidence, claims=claims))
+    context = build_management_context(
+        company_name=ctx.report.subject_name,
+        manager_name=ctx.report.brief.get("manager_name"),
+        evidence=evidence, claims=claims,
+    )
+    context["claims"] = [
+        {"claim_type": c.claim_type, "text": c.text, "evidence_ids": c.evidence_ids}
+        for c in claims
+    ]
+    ctx.report.structured["specialist"] = context
+
+
+SPECIALIST_HANDLERS: dict[str, Callable[[PipelineContext], None]] = {
+    "management_deep_dive": handle_management,
+}
+
+
+def specialist_stage(ctx: PipelineContext) -> None:
+    handler = SPECIALIST_HANDLERS.get(ctx.report.report_type)
+    if handler is None:
+        return
+    try:
+        handler(ctx)
+    except ValueError as exc:
+        ctx.specialist_audits.append(
+            ResearchAudit(status="fail", checks={"specialist_validation_failed": True},
+                          notes=str(exc))
+        )
+
+
 _VALID_RECS = {"buy", "watch", "avoid", "insufficient_data"}
 
 
@@ -312,6 +363,7 @@ def audit_stage(ctx: PipelineContext) -> None:
         )
     # report.structured is already populated by earlier stages, so these checks fire for real.
     report.audits.extend(build_report_audits(report, now=ctx.now))
+    report.audits.extend(ctx.specialist_audits)
 
 
 def render_stage(ctx: PipelineContext) -> None:
@@ -343,9 +395,8 @@ def run_pipeline(ctx: PipelineContext) -> None:
     agent_stage(ctx)
     sentiment_stage(ctx)
     valuation_stage(ctx)
+    specialist_stage(ctx)
     recommendation_stage(ctx)
-    # report.structured must be populated before audit_stage
-    # (sentiment/valuation keys are added in later tasks).
     ctx.report.structured = {
         **ctx.report.structured,
         "user_notes": ctx.user_notes,

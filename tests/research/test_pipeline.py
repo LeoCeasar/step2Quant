@@ -54,3 +54,46 @@ def test_agent_stage_writes_agent_runs(session):
     assert all(run.status in {"completed", "failed"} for run in result.agent_runs)
     completed = [r for r in result.agent_runs if r.status == "completed"]
     assert completed and all(r.completed_at is not None for r in completed)
+
+
+def test_valuation_stage_populates_structured(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    valuation = result.structured.get("valuation")
+    assert valuation is not None
+    assert valuation["status"] == "ready"
+    assert len(valuation["three_scenario"]) == 3
+    assert valuation["comps"][0]["source_url"].startswith("https://")
+
+
+def test_valuation_blocked_when_eps_missing(session):
+    from step2quant.research.ai import FakeAIClient
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "financial_valuation": {"content_md": "v", "scenarios": []}
+    })
+    result = generate_report(session, report.id, ai_client=client)
+    assert result.structured["valuation"]["status"] == "blocked"
+
+
+def test_xlsx_export_contains_real_valuation(session, tmp_path):
+    from openpyxl import load_workbook
+
+    from step2quant.research.exporter import export_report
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    generate_report(session, report.id)
+    export = export_report(session, report.id, "xlsx", output_dir=tmp_path)
+    wb = load_workbook(export.file_path)
+    assert wb["Three Scenario"]["A2"].value == "bear"

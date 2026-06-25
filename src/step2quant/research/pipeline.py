@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from sqlalchemy.orm import Session
 
@@ -29,6 +30,14 @@ from step2quant.research.templates import (
     TEMPLATE_NAMES,
     audit_required_sections,
     render_report_template,
+)
+from step2quant.research.valuation import (
+    ComparablePeer,
+    ScenarioAssumption,
+    ScenarioValuation,
+    build_reverse_dcf,
+    calculate_three_scenario_valuation,
+    validate_comps,
 )
 from step2quant.research.workflows import ResearchWorkflow
 
@@ -158,6 +167,79 @@ def sentiment_stage(ctx: PipelineContext) -> None:
     ctx.report.structured["sentiment"] = sentiment_summary_to_dict(summary)
 
 
+def _decimal_or_none(value) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        return Decimal(str(value))
+    except (InvalidOperation, TypeError):
+        return None
+
+
+def _scenario_to_dict(scenario: ScenarioValuation) -> dict:
+    return {"name": scenario.name, "target_eps": str(scenario.target_eps),
+            "target_price": str(scenario.target_price)}
+
+
+def valuation_stage(ctx: PipelineContext) -> None:
+    if "financial_valuation" not in ctx.workflow.agent_keys:
+        return
+    raw = ctx.upstream_outputs.get("financial_valuation", {})
+    eps = _decimal_or_none(raw.get("eps"))
+    try:
+        assumptions = [
+            ScenarioAssumption(
+                name=a["name"], growth_rate=Decimal(str(a["growth_rate"])),
+                exit_pe=Decimal(str(a["exit_pe"])), years=int(a["years"]),
+            )
+            for a in raw.get("scenarios", [])
+        ]
+    except (KeyError, ValueError, InvalidOperation, TypeError) as exc:
+        ctx.warnings.append(f"估值情景解析失败: {exc}")
+        return
+
+    result = calculate_three_scenario_valuation(eps=eps, assumptions=assumptions)
+    structured: dict = {
+        "status": result.status, "warnings": list(result.warnings),
+        "three_scenario": [_scenario_to_dict(s) for s in result.scenarios],
+    }
+
+    dcf = raw.get("reverse_dcf")
+    if isinstance(dcf, dict):
+        try:
+            structured["reverse_dcf"] = build_reverse_dcf(
+                current_price=Decimal(str(dcf["current_price"])),
+                current_fcf_per_share=Decimal(str(dcf["current_fcf_per_share"])),
+                discount_rate=Decimal(str(dcf["discount_rate"])),
+                terminal_multiple=Decimal(str(dcf["terminal_multiple"])),
+                years=int(dcf["years"]),
+            )
+        except (KeyError, ValueError, InvalidOperation, TypeError, ZeroDivisionError) as exc:
+            ctx.warnings.append(f"反向 DCF 解析失败: {exc}")
+
+    comps_raw = raw.get("comps")
+    if comps_raw:
+        try:
+            peers = [
+                ComparablePeer(
+                    name=c["name"], ticker=c.get("ticker", ""),
+                    metric_name=c["metric_name"],
+                    metric_value=Decimal(str(c["metric_value"])),
+                    source_url=c.get("source_url", ""),
+                )
+                for c in comps_raw
+            ]
+            structured["comps"] = [
+                {"name": p.name, "ticker": p.ticker, "metric_name": p.metric_name,
+                 "metric_value": str(p.metric_value), "source_url": p.source_url}
+                for p in validate_comps(peers)
+            ]
+        except (KeyError, ValueError, InvalidOperation, TypeError) as exc:
+            ctx.warnings.append(f"comps 校验失败: {exc}")
+
+    ctx.report.structured["valuation"] = structured
+
+
 def recommendation_stage(ctx: PipelineContext) -> None:
     # Stub preserved in Task 1; replaced by the real engine in Task 6.
     evidence = ctx.evidence
@@ -220,6 +302,7 @@ def run_pipeline(ctx: PipelineContext) -> None:
     evidence_stage(ctx)
     agent_stage(ctx)
     sentiment_stage(ctx)
+    valuation_stage(ctx)
     recommendation_stage(ctx)
     # report.structured must be populated before audit_stage
     # (sentiment/valuation keys are added in later tasks).

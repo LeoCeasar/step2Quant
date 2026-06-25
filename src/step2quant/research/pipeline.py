@@ -26,6 +26,10 @@ from step2quant.research.orchestrator import (
     run_agent_orchestration,
     runs_by_key,
 )
+from step2quant.research.portfolio_reports import (
+    PortfolioHolding,
+    build_portfolio_review,
+)
 from step2quant.research.quality_screen import (
     CompanyQualityInput,
     rank_quality_screen,
@@ -341,10 +345,23 @@ def handle_quality_screen(ctx: PipelineContext) -> None:
     }
 
 
+def handle_portfolio_review(ctx: PipelineContext) -> None:
+    holdings = [
+        PortfolioHolding(
+            ticker=h.get("ticker", ""), weight=float(h.get("weight", 0.0)),
+            country=h.get("country", ""), sector=h.get("sector", ""),
+            thesis_status=h.get("thesis_status"),
+        )
+        for h in ctx.report.brief.get("holdings", [])
+    ]
+    ctx.report.structured["specialist"] = build_portfolio_review(holdings)
+
+
 SPECIALIST_HANDLERS: dict[str, Callable[[PipelineContext], None]] = {
     "management_deep_dive": handle_management,
     "private_company_research": handle_private_company,
     "quality_screen": handle_quality_screen,
+    "portfolio_review": handle_portfolio_review,
 }
 
 

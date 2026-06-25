@@ -165,3 +165,21 @@ def test_quality_screen_report_produces_ranked_table(session):
     screen = result.structured["specialist"]["screen"]
     assert [row["name"] for row in screen] == ["A", "B"]  # ranked by score desc
     assert screen[1]["status"] == "gray"
+
+
+def test_portfolio_review_builds_exposure_tables(session):
+    report = repository.create_report(
+        session, report_type="portfolio_review", subject_name="My Book",
+        ticker=None, market=None, title=None,
+        brief={"holdings": [
+            {"ticker": "AAA", "weight": 0.5, "country": "US", "sector": "Tech"},
+            {"ticker": "BBB", "weight": 0.3, "country": "CN", "sector": "Tech"},
+            {"ticker": "CCC", "weight": 0.2, "country": "US", "sector": "Energy"},
+        ]},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    spec = result.structured["specialist"]
+    assert spec["top_weight"] == 0.5
+    assert spec["sector_exposure"]["Tech"] == 0.8
+    assert spec["cash_buffer_review"] == "report_only"

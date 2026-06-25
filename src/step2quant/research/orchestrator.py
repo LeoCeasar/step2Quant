@@ -44,6 +44,7 @@ def run_agent_orchestration(
         raise ValueError(f"report not found: {report_id}")
 
     report.agent_runs.clear()
+    s.flush()
     runs = {
         agent_key: ResearchAgentRun(
             report_id=report.id,

@@ -18,13 +18,12 @@ def test_sentiment_stage_populates_structured(session):
     assert "expires_at" in sentiment
 
 
-def test_expired_sentiment_emits_audit_warning(session):
+def test_sentiment_expires_at_is_window_end_plus_window_days(session):
     report = repository.create_report(
         session, report_type="company_deep_dive", subject_name="Tencent",
         ticker="0700", market="HK", title=None, brief={},
     )
     session.commit()
-    # Generate at T, then re-stamp expiry into the past and re-audit via regenerate at T+60d.
     result = generate_report(session, report.id, now=datetime(2026, 1, 1, tzinfo=UTC))
     assert result.structured["sentiment"]["expires_at"].startswith("2026-01-31")
 
@@ -123,7 +122,7 @@ def test_low_confidence_buy_is_audited_fail(session):
         "report_writer": {"content_md": "结论：买入", "conclusion": "buy", "confidence": "low"}
     })
     result = generate_report(session, report.id, ai_client=client)
-    assert any(a.checks.get("low_confidence_buy") for a in result.audits)
+    assert any(a.checks.get("low_confidence_buy") and a.status == "fail" for a in result.audits)
 
 
 def test_management_report_audits_missing_governance(session):
@@ -220,3 +219,36 @@ def test_company_report_body_includes_real_sentiment(session):
     result = generate_report(session, report.id)
     assert "情绪标签" in result.body_md
     assert "目标价" in result.body_md
+
+
+def test_regenerate_does_not_duplicate_or_leak(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    # Run 1: full pipeline with default FakeAIClient (sentiment runs normally).
+    result1 = generate_report(session, report.id, now=datetime(2026, 1, 15, tzinfo=UTC))
+    session.commit()
+    count_outputs = len(result1.agent_outputs)
+    count_evidence = len(result1.evidence_items)
+    count_runs = len(result1.agent_runs)
+    assert result1.structured.get("sentiment") is not None, "Run 1 must produce sentiment"
+
+    # Run 2: inject a FakeAIClient that returns empty sentiment_evidence, so
+    # sentiment_stage early-returns and must NOT leave the run-1 "sentiment" key behind.
+    client2 = FakeAIClient(
+        responses={"market_sentiment": {"content_md": "x", "sentiment_evidence": []}}
+    )
+    result2 = generate_report(
+        session, report.id, now=datetime(2026, 1, 15, tzinfo=UTC), ai_client=client2
+    )
+    session.commit()
+
+    # No duplicate rows.
+    assert len(result2.agent_outputs) == count_outputs
+    assert len(result2.evidence_items) == count_evidence
+    assert len(result2.agent_runs) == count_runs
+
+    # Stale "sentiment" key from run 1 must be gone.
+    assert "sentiment" not in result2.structured

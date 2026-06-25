@@ -158,6 +158,7 @@ def agent_stage(ctx: PipelineContext) -> None:
         runner=runner, synchronous=True,
     )
     ctx.report.agent_outputs.clear()
+    ctx.s.flush()
     ctx.report.agent_outputs.extend(
         output_rows[key] for key in ctx.workflow.agent_keys if key in output_rows
     )
@@ -432,14 +433,17 @@ def recommendation_stage(ctx: PipelineContext) -> None:
     base_rec, base_conf = derive_base_recommendation(ctx)
     sentiment = ctx.report.structured.get("sentiment")
     if sentiment is not None:
-        summary = SentimentSummary(
-            sentiment_label=sentiment["sentiment_label"], score=sentiment["score"],
-            drivers=sentiment["drivers"], contradictions=sentiment["contradictions"],
-            window_start=datetime.fromisoformat(sentiment["window_start"]),
-            window_end=datetime.fromisoformat(sentiment["window_end"]),
-            expires_at=datetime.fromisoformat(sentiment["expires_at"]),
-        )
-        base_rec = apply_sentiment_to_recommendation(base_rec, summary)
+        try:
+            summary = SentimentSummary(
+                sentiment_label=sentiment["sentiment_label"], score=sentiment["score"],
+                drivers=sentiment["drivers"], contradictions=sentiment["contradictions"],
+                window_start=datetime.fromisoformat(sentiment["window_start"]),
+                window_end=datetime.fromisoformat(sentiment["window_end"]),
+                expires_at=datetime.fromisoformat(sentiment["expires_at"]),
+            )
+            base_rec = apply_sentiment_to_recommendation(base_rec, summary)
+        except (KeyError, ValueError, TypeError):
+            pass
     if ctx.specialist_recommendation is not None:
         base_rec, base_conf = ctx.specialist_recommendation
     ctx.report.recommendation, ctx.report.confidence = base_rec, base_conf
@@ -501,6 +505,7 @@ def render_stage(ctx: PipelineContext) -> None:
 
 
 def run_pipeline(ctx: PipelineContext) -> None:
+    ctx.report.structured = {}
     evidence_stage(ctx)
     agent_stage(ctx)
     sentiment_stage(ctx)

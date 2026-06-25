@@ -17,6 +17,35 @@ def render_sentiment_section(sentiment: dict | None) -> str:
     )
 
 
+def render_specialist_context(
+    report_type: str, specialist: dict | None, *, subject_name: str
+) -> dict:
+    """Map the specialist structured payload into the variables its template references."""
+    ctx = {
+        "subject": subject_name,
+        "manager_scope": "",
+        "information_richness_grade": "",
+        "ranked_rows": "",
+        "exposure_rows": "",
+    }
+    if not specialist:
+        return ctx
+    if report_type == "management_deep_dive":
+        ctx["manager_scope"] = specialist.get("manager_scope", "")
+    elif report_type == "private_company_research":
+        ctx["information_richness_grade"] = specialist.get("information_richness_grade", "")
+    elif report_type == "quality_screen":
+        ctx["ranked_rows"] = "\n".join(
+            f"| {r.get('name', '-')} | {r.get('status', '-')} | {r.get('score', '-')} |"
+            for r in specialist.get("screen", [])
+        )
+    elif report_type == "portfolio_review":
+        rows = [f"| 国家:{k} | {v} |" for k, v in specialist.get("country_exposure", {}).items()]
+        rows += [f"| 行业:{k} | {v} |" for k, v in specialist.get("sector_exposure", {}).items()]
+        ctx["exposure_rows"] = "\n".join(rows)
+    return ctx
+
+
 def render_valuation_section(valuation: dict | None) -> str:
     if not valuation:
         return "暂无估值数据，需补充 EPS、增速与情景假设。"

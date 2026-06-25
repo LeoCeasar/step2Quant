@@ -346,10 +346,9 @@ def generate_research_report(
     payload: ResearchReportGenerate,
     s: Session = Depends(get_session),
 ):
-    try:
-        report = research_generator.generate_report(s, report_id, user_notes=payload.user_notes)
-    except ValueError:
-        raise HTTPException(status_code=404, detail="research report not found") from None
+    if research_repo.get_report(s, report_id) is None:
+        raise HTTPException(status_code=404, detail="research report not found")
+    report = research_generator.generate_report(s, report_id, user_notes=payload.user_notes)
     s.flush()
     return research_repo.get_report(s, report.id)
 

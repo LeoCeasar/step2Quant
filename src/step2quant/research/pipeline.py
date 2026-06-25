@@ -38,6 +38,7 @@ from step2quant.research.quality_screen import (
 )
 from step2quant.research.render_sections import (
     render_sentiment_section,
+    render_specialist_context,
     render_valuation_section,
 )
 from step2quant.research.sentiment import (
@@ -190,13 +191,13 @@ def sentiment_stage(ctx: PipelineContext) -> None:
             )
             for e in raw.get("sentiment_evidence", [])
         ]
+        if not evidence:
+            ctx.warnings.append("缺少市场情绪证据")
+            return
+        summary = analyze_sentiment(evidence, now=ctx.now)
     except (KeyError, ValueError, TypeError) as exc:
         ctx.warnings.append(f"市场情绪证据解析失败: {exc}")
         return
-    if not evidence:
-        ctx.warnings.append("缺少市场情绪证据")
-        return
-    summary = analyze_sentiment(evidence, now=ctx.now)
     ctx.report.structured["sentiment"] = sentiment_summary_to_dict(summary)
 
 
@@ -204,9 +205,17 @@ def _decimal_or_none(value) -> Decimal | None:
     if value is None:
         return None
     try:
-        return Decimal(str(value))
+        result = Decimal(str(value))
     except (InvalidOperation, TypeError):
         return None
+    return result if result.is_finite() else None
+
+
+def _strict_decimal(value) -> Decimal:
+    result = Decimal(str(value))
+    if not result.is_finite():
+        raise ValueError(f"non-finite decimal: {value!r}")
+    return result
 
 
 def _scenario_to_dict(scenario: ScenarioValuation) -> dict:
@@ -222,8 +231,8 @@ def valuation_stage(ctx: PipelineContext) -> None:
     try:
         assumptions = [
             ScenarioAssumption(
-                name=a["name"], growth_rate=Decimal(str(a["growth_rate"])),
-                exit_pe=Decimal(str(a["exit_pe"])), years=int(a["years"]),
+                name=a["name"], growth_rate=_strict_decimal(a["growth_rate"]),
+                exit_pe=_strict_decimal(a["exit_pe"]), years=int(a["years"]),
             )
             for a in raw.get("scenarios", [])
         ]
@@ -241,10 +250,10 @@ def valuation_stage(ctx: PipelineContext) -> None:
     if isinstance(dcf, dict):
         try:
             structured["reverse_dcf"] = build_reverse_dcf(
-                current_price=Decimal(str(dcf["current_price"])),
-                current_fcf_per_share=Decimal(str(dcf["current_fcf_per_share"])),
-                discount_rate=Decimal(str(dcf["discount_rate"])),
-                terminal_multiple=Decimal(str(dcf["terminal_multiple"])),
+                current_price=_strict_decimal(dcf["current_price"]),
+                current_fcf_per_share=_strict_decimal(dcf["current_fcf_per_share"]),
+                discount_rate=_strict_decimal(dcf["discount_rate"]),
+                terminal_multiple=_strict_decimal(dcf["terminal_multiple"]),
                 years=int(dcf["years"]),
             )
         except (KeyError, ValueError, InvalidOperation, TypeError, ZeroDivisionError) as exc:
@@ -257,7 +266,7 @@ def valuation_stage(ctx: PipelineContext) -> None:
                 ComparablePeer(
                     name=c["name"], ticker=c.get("ticker", ""),
                     metric_name=c["metric_name"],
-                    metric_value=Decimal(str(c["metric_value"])),
+                    metric_value=_strict_decimal(c["metric_value"]),
                     source_url=c.get("source_url", ""),
                 )
                 for c in comps_raw
@@ -423,8 +432,10 @@ def derive_base_recommendation(ctx: PipelineContext) -> tuple[str, str]:
         else:
             rec = "watch"
     if conf not in {"low", "medium", "high"}:
-        missing = sum(len(out.get("missing_data", [])) for out in ctx.upstream_outputs.values()
-                      if isinstance(out, dict))
+        missing = sum(
+            len(out["missing_data"]) for out in ctx.upstream_outputs.values()
+            if isinstance(out, dict) and isinstance(out.get("missing_data"), list)
+        )
         conf = "low" if missing >= 3 else "medium"
     return rec, conf
 
@@ -489,15 +500,19 @@ def render_stage(ctx: PipelineContext) -> None:
         for o in report.agent_outputs
     )
     template_key = _template_key(ctx.workflow)
-    report.body_md = render_report_template(
-        template_key,
-        {"title": report.title, "subject_name": report.subject_name, "ticker": report.ticker,
-         "market": report.market, "recommendation": report.recommendation or "insufficient_data",
-         "confidence": report.confidence or "low", "evidence_rows": evidence_rows,
-         "agent_rows": agent_rows,
-         "sentiment_section": render_sentiment_section(report.structured.get("sentiment")),
-         "valuation_section": render_valuation_section(report.structured.get("valuation"))},
-    )
+    template_context = {
+        "title": report.title, "subject_name": report.subject_name, "ticker": report.ticker,
+        "market": report.market, "recommendation": report.recommendation or "insufficient_data",
+        "confidence": report.confidence or "low", "evidence_rows": evidence_rows,
+        "agent_rows": agent_rows,
+        "sentiment_section": render_sentiment_section(report.structured.get("sentiment")),
+        "valuation_section": render_valuation_section(report.structured.get("valuation")),
+        **render_specialist_context(
+            report.report_type, report.structured.get("specialist"),
+            subject_name=report.subject_name,
+        ),
+    }
+    report.body_md = render_report_template(template_key, template_context)
     for warning in audit_required_sections(template_key, report.body_md):
         report.audits.append(
             ResearchAudit(status="warn", checks={"missing_required_section": True}, notes=warning)

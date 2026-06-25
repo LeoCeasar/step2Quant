@@ -54,7 +54,10 @@ def generate_report(
     )
     run_pipeline(ctx)
 
-    if report.status != "failed":
+    if report.status == "failed":
+        failed = [run.agent_key for run in report.agent_runs if run.status == "failed"]
+        report.error = report.error or f"required agents failed: {', '.join(failed)}"
+    else:
         report.status = "ready"
     report.generated_at = ctx.now
     return report

@@ -221,6 +221,100 @@ def test_company_report_body_includes_real_sentiment(session):
     assert "目标价" in result.body_md
 
 
+def test_naive_sentiment_observed_at_does_not_crash_pipeline(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "market_sentiment": {
+            "content_md": "s",
+            "sentiment_evidence": [
+                {"source_type": "news_search", "title": "n", "tone": "positive",
+                 "score": 0.4, "observed_at": "2026-06-20T00:00:00", "claim": "c"}
+            ],
+        }
+    })
+    result = generate_report(session, report.id, now=datetime(2026, 6, 25, tzinfo=UTC),
+                             ai_client=client)
+    assert result.status == "ready"
+    assert "sentiment" not in result.structured
+    assert any(a.checks.get("pipeline_warning") for a in result.audits)
+
+
+def test_scalar_missing_data_does_not_crash_recommendation(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "report_writer": {"content_md": "w", "conclusion": "watch",
+                          "confidence": "bogus", "missing_data": 5}
+    })
+    result = generate_report(session, report.id, ai_client=client)
+    assert result.status == "ready"
+    assert result.confidence in {"low", "medium", "high"}
+
+
+def test_nan_eps_blocks_valuation(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "financial_valuation": {"content_md": "v", "eps": "nan",
+                                "scenarios": [
+                                    {"name": "base", "growth_rate": "0.1",
+                                     "exit_pe": "15", "years": 3}
+                                ]}
+    })
+    result = generate_report(session, report.id, ai_client=client)
+    assert result.structured["valuation"]["status"] == "blocked"
+
+
+def test_quality_screen_body_includes_ranked_rows(session):
+    report = repository.create_report(
+        session, report_type="quality_screen", subject_name="ScreenCo",
+        ticker="SCO", market="US", title=None,
+        brief={"companies": [
+            {"name": "Alpha", "ticker": "A", "metrics": {"roe": 0.2, "debt_to_equity": 0.3},
+             "evidence_by_metric": {"fcf": ["e1"]}},
+        ]},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    assert "Alpha" in result.body_md
+
+
+def test_management_body_includes_manager_scope(session):
+    report = repository.create_report(
+        session, report_type="management_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    assert "company_level" in result.body_md
+
+
+def test_failed_report_records_error(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "evidence_analyst": {"content_md": "e", "claims": [
+            {"claim_type": "fact", "text": "t", "evidence_ids": ["does-not-exist"]}
+        ]}
+    })
+    result = generate_report(session, report.id, ai_client=client)
+    assert result.status == "failed"
+    assert result.error
+
+
 def test_regenerate_does_not_duplicate_or_leak(session):
     report = repository.create_report(
         session, report_type="company_deep_dive", subject_name="Tencent",

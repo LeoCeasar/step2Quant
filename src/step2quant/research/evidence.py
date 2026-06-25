@@ -71,6 +71,8 @@ def collect_external_evidence(
             if warnings is not None:
                 warnings.append(f"{provider.__class__.__name__} failed: {exc}")
             continue
+        if warnings is not None:
+            warnings.extend(getattr(provider, "warnings", []) or [])
         for item in provider_items:
             retrieved_at = item.retrieved_at or now
             items.append(

@@ -183,3 +183,29 @@ def test_portfolio_review_builds_exposure_tables(session):
     assert spec["top_weight"] == 0.5
     assert spec["sector_exposure"]["Tech"] == 0.8
     assert spec["cash_buffer_review"] == "report_only"
+
+
+def test_thesis_tracker_renders_status(session):
+    report = repository.create_report(
+        session, report_type="thesis_tracker", subject_name="Tencent",
+        ticker="0700", market="HK", title=None,
+        brief={"original_thesis": "moat widening", "kill_criteria": ["ad revenue -20%"],
+               "key_assumptions": ["games stable"], "status": "intact",
+               "evidence_updates": ["Q1 beat"]},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    spec = result.structured["specialist"]
+    assert spec["status"] == "intact"
+    assert spec["kill_criteria"] == ["ad revenue -20%"]
+
+
+def test_thesis_tracker_missing_kill_criteria_audits_fail(session):
+    report = repository.create_report(
+        session, report_type="thesis_tracker", subject_name="Tencent",
+        ticker="0700", market="HK", title=None,
+        brief={"original_thesis": "moat", "kill_criteria": []},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    assert any(a.checks.get("specialist_validation_failed") for a in result.audits)

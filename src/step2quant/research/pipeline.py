@@ -28,7 +28,9 @@ from step2quant.research.orchestrator import (
 )
 from step2quant.research.portfolio_reports import (
     PortfolioHolding,
+    ThesisRecord,
     build_portfolio_review,
+    build_thesis_tracker,
 )
 from step2quant.research.quality_screen import (
     CompanyQualityInput,
@@ -357,12 +359,28 @@ def handle_portfolio_review(ctx: PipelineContext) -> None:
     ctx.report.structured["specialist"] = build_portfolio_review(holdings)
 
 
+def handle_thesis_tracker(ctx: PipelineContext) -> None:
+    brief = ctx.report.brief
+    record = ThesisRecord(
+        subject_name=ctx.report.subject_name,
+        original_thesis=brief.get("original_thesis", ""),
+        key_assumptions=list(brief.get("key_assumptions", [])),
+        kill_criteria=list(brief.get("kill_criteria", [])),
+        status=brief.get("status", "intact"),
+        evidence_updates=list(brief.get("evidence_updates", [])),
+        recommendation=brief.get("recommendation"),
+        explicit_override=bool(brief.get("explicit_override", False)),
+    )
+    ctx.report.structured["specialist"] = build_thesis_tracker(record)
+
+
 SPECIALIST_HANDLERS: dict[str, Callable[[PipelineContext], None]] = {
     "management_deep_dive": handle_management,
     "private_company_research": handle_private_company,
     "quality_screen": handle_quality_screen,
     "portfolio_review": handle_portfolio_review,
 }
+SPECIALIST_HANDLERS["thesis_tracker"] = handle_thesis_tracker
 
 
 def specialist_stage(ctx: PipelineContext) -> None:

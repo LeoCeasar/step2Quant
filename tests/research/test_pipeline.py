@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from step2quant.research import repository
+from step2quant.research.ai import FakeAIClient
 from step2quant.research.generator import generate_report
 
 
@@ -97,3 +98,29 @@ def test_xlsx_export_contains_real_valuation(session, tmp_path):
     export = export_report(session, report.id, "xlsx", output_dir=tmp_path)
     wb = load_workbook(export.file_path)
     assert wb["Three Scenario"]["A2"].value == "bear"
+
+
+def test_report_writer_buy_conclusion_yields_buy(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "report_writer": {"content_md": "结论：买入", "conclusion": "buy", "confidence": "high"}
+    })
+    result = generate_report(session, report.id, ai_client=client)
+    assert result.recommendation == "buy"
+
+
+def test_low_confidence_buy_is_audited_fail(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "report_writer": {"content_md": "结论：买入", "conclusion": "buy", "confidence": "low"}
+    })
+    result = generate_report(session, report.id, ai_client=client)
+    assert any(a.checks.get("low_confidence_buy") for a in result.audits)

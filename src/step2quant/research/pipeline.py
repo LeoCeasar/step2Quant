@@ -25,7 +25,12 @@ from step2quant.research.orchestrator import (
     run_agent_orchestration,
     runs_by_key,
 )
-from step2quant.research.sentiment import SentimentEvidence, SentimentSummary, analyze_sentiment
+from step2quant.research.sentiment import (
+    SentimentEvidence,
+    SentimentSummary,
+    analyze_sentiment,
+    apply_sentiment_to_recommendation,
+)
 from step2quant.research.templates import (
     TEMPLATE_NAMES,
     audit_required_sections,
@@ -240,14 +245,49 @@ def valuation_stage(ctx: PipelineContext) -> None:
     ctx.report.structured["valuation"] = structured
 
 
+_VALID_RECS = {"buy", "watch", "avoid", "insufficient_data"}
+
+
+def derive_base_recommendation(ctx: PipelineContext) -> tuple[str, str]:
+    if not ctx.evidence:
+        return "insufficient_data", "low"
+    writer = ctx.upstream_outputs.get("report_writer", {})
+    rec = writer.get("conclusion")
+    conf = writer.get("confidence")
+    if rec not in _VALID_RECS:
+        # Aggregate specialist/persona conclusions: any "avoid" dominates; "buy" needs no avoid.
+        conclusions = [
+            out.get("conclusion") for out in ctx.upstream_outputs.values()
+            if isinstance(out, dict)
+        ]
+        if "avoid" in conclusions:
+            rec = "avoid"
+        elif "buy" in conclusions:
+            rec = "buy"
+        else:
+            rec = "watch"
+    if conf not in {"low", "medium", "high"}:
+        missing = sum(len(out.get("missing_data", [])) for out in ctx.upstream_outputs.values()
+                      if isinstance(out, dict))
+        conf = "low" if missing >= 3 else "medium"
+    return rec, conf
+
+
 def recommendation_stage(ctx: PipelineContext) -> None:
-    # Stub preserved in Task 1; replaced by the real engine in Task 6.
-    evidence = ctx.evidence
-    if not evidence:
-        rec, conf = "insufficient_data", "low"
-    else:
-        rec, conf = "watch", "medium"
-    ctx.report.recommendation, ctx.report.confidence = rec, conf
+    base_rec, base_conf = derive_base_recommendation(ctx)
+    sentiment = ctx.report.structured.get("sentiment")
+    if sentiment is not None:
+        summary = SentimentSummary(
+            sentiment_label=sentiment["sentiment_label"], score=sentiment["score"],
+            drivers=sentiment["drivers"], contradictions=sentiment["contradictions"],
+            window_start=datetime.fromisoformat(sentiment["window_start"]),
+            window_end=datetime.fromisoformat(sentiment["window_end"]),
+            expires_at=datetime.fromisoformat(sentiment["expires_at"]),
+        )
+        base_rec = apply_sentiment_to_recommendation(base_rec, summary)
+    if ctx.specialist_recommendation is not None:
+        base_rec, base_conf = ctx.specialist_recommendation
+    ctx.report.recommendation, ctx.report.confidence = base_rec, base_conf
 
 
 def audit_stage(ctx: PipelineContext) -> None:

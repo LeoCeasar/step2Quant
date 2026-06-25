@@ -52,6 +52,11 @@ from step2quant.research.workflows_management import (
     audit_management_claims,
     build_management_context,
 )
+from step2quant.research.workflows_private_company import (
+    ComparableCompanyEvidence,
+    PrivateCompanyClaim,
+    build_private_company_context,
+)
 
 
 @dataclass
@@ -278,8 +283,38 @@ def handle_management(ctx: PipelineContext) -> None:
     ctx.report.structured["specialist"] = context
 
 
+def handle_private_company(ctx: PipelineContext) -> None:
+    raw = ctx.upstream_outputs.get("financial_valuation", {})
+    claims = [
+        PrivateCompanyClaim(claim_type=c.get("claim_type", ""), text=c.get("text", ""),
+                            label=c.get("label", "fact"), source_url=c.get("source_url"))
+        for c in raw.get("private_claims", []) if isinstance(c, dict)
+    ]
+    comparables = [
+        ComparableCompanyEvidence(company_name=c.get("company_name", ""),
+                                  ticker=c.get("ticker"), source_url=c.get("source_url", ""))
+        for c in raw.get("comparables", []) if isinstance(c, dict)
+    ]
+    has_financials = bool(ctx.report.brief.get("has_financials"))
+    context = build_private_company_context(
+        company_name=ctx.report.subject_name, ticker=ctx.report.ticker,
+        claims=claims, comparables=comparables, has_financials=has_financials,
+    )
+    context["claims"] = [
+        {"claim_type": c.claim_type, "text": c.text, "label": c.label, "source_url": c.source_url}
+        for c in claims
+    ]
+    context["comparables"] = [
+        {"company_name": c.company_name, "ticker": c.ticker, "source_url": c.source_url}
+        for c in comparables
+    ]
+    ctx.specialist_recommendation = (context["recommendation"], context["confidence"])
+    ctx.report.structured["specialist"] = context
+
+
 SPECIALIST_HANDLERS: dict[str, Callable[[PipelineContext], None]] = {
     "management_deep_dive": handle_management,
+    "private_company_research": handle_private_company,
 }
 
 

@@ -135,3 +135,15 @@ def test_management_report_audits_missing_governance(session):
     result = generate_report(session, report.id)
     assert result.structured.get("specialist", {}).get("manager_scope") == "company_level"
     assert any(a.checks.get("missing_governance_evidence") for a in result.audits)
+
+
+def test_private_company_sets_recommendation_and_grade(session):
+    report = repository.create_report(
+        session, report_type="private_company_research", subject_name="AcmePrivate",
+        ticker=None, market=None, title=None, brief={"has_financials": False},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    spec = result.structured["specialist"]
+    assert spec["information_richness_grade"] == "C"
+    assert result.recommendation == "insufficient_data"

@@ -55,15 +55,31 @@ class FakeAIClient:
         }
         if agent.key in self.responses:
             return self.responses[agent.key]
-        return {
-            "conclusion": "watch",
-            "score": 5,
-            "confidence": "medium",
-            "claims": [],
-            "risks": [],
-            "missing_data": [],
+        base = {
+            "conclusion": "watch", "score": 5, "confidence": "medium",
+            "claims": [], "risks": [], "missing_data": [],
             "content_md": f"{agent.display_name} 初步观点：{agent.mandate}",
         }
+        if agent.key == "market_sentiment":
+            subject = report_context.get("subject_name", "")
+            base["sentiment_evidence"] = [
+                {"source_type": "news_search", "title": f"{subject} 新闻",
+                 "tone": "positive", "score": 0.4,
+                 "observed_at": report_context.get("now_iso", "2026-01-10T00:00:00+00:00"),
+                 "claim": "近期正面报道"}
+            ]
+        if agent.key == "financial_valuation":
+            base["eps"] = "5.00"
+            base["scenarios"] = [
+                {"name": "bear", "growth_rate": "0.05", "exit_pe": "10", "years": 3},
+                {"name": "base", "growth_rate": "0.10", "exit_pe": "15", "years": 3},
+                {"name": "bull", "growth_rate": "0.18", "exit_pe": "20", "years": 3},
+            ]
+            base["comps"] = [
+                {"name": "Peer A", "ticker": "AAA", "metric_name": "pe",
+                 "metric_value": "14", "source_url": "https://example.com/peer-a"}
+            ]
+        return base
 
 
 def run_structured_agent(

@@ -24,6 +24,7 @@ from step2quant.research.orchestrator import (
     run_agent_orchestration,
     runs_by_key,
 )
+from step2quant.research.sentiment import SentimentEvidence, SentimentSummary, analyze_sentiment
 from step2quant.research.templates import (
     TEMPLATE_NAMES,
     audit_required_sections,
@@ -82,6 +83,7 @@ def evidence_stage(ctx: PipelineContext) -> None:
         "report_id": str(report.id), "report_type": report.report_type,
         "subject_name": report.subject_name, "ticker": report.ticker, "market": report.market,
         "user_notes": ctx.user_notes,
+        "now_iso": ctx.now.isoformat(),
     }
     ctx.evidence_context = [
         {"id": str(item.id), "source_type": item.source_type, "title": item.title,
@@ -121,6 +123,39 @@ def agent_stage(ctx: PipelineContext) -> None:
     ctx.failed_agents = [
         key for key, run in runs_by_key(ctx.report).items() if run.status == "failed"
     ]
+
+
+def sentiment_summary_to_dict(summary: SentimentSummary) -> dict:
+    return {
+        "sentiment_label": summary.sentiment_label, "score": summary.score,
+        "drivers": summary.drivers, "contradictions": summary.contradictions,
+        "window_start": summary.window_start.isoformat(),
+        "window_end": summary.window_end.isoformat(),
+        "expires_at": summary.expires_at.isoformat(),
+    }
+
+
+def sentiment_stage(ctx: PipelineContext) -> None:
+    if "sentiment" not in ctx.workflow.provider_capabilities:
+        return
+    raw = ctx.upstream_outputs.get("market_sentiment", {})
+    try:
+        evidence = [
+            SentimentEvidence(
+                source_type=e["source_type"], title=e["title"], tone=e["tone"],
+                score=float(e["score"]), observed_at=datetime.fromisoformat(e["observed_at"]),
+                claim=e.get("claim", ""),
+            )
+            for e in raw.get("sentiment_evidence", [])
+        ]
+    except (KeyError, ValueError, TypeError) as exc:
+        ctx.warnings.append(f"市场情绪证据解析失败: {exc}")
+        return
+    if not evidence:
+        ctx.warnings.append("缺少市场情绪证据")
+        return
+    summary = analyze_sentiment(evidence, now=ctx.now)
+    ctx.report.structured["sentiment"] = sentiment_summary_to_dict(summary)
 
 
 def recommendation_stage(ctx: PipelineContext) -> None:
@@ -184,6 +219,7 @@ def render_stage(ctx: PipelineContext) -> None:
 def run_pipeline(ctx: PipelineContext) -> None:
     evidence_stage(ctx)
     agent_stage(ctx)
+    sentiment_stage(ctx)
     recommendation_stage(ctx)
     # report.structured must be populated before audit_stage
     # (sentiment/valuation keys are added in later tasks).

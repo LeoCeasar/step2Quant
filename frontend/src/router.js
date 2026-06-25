@@ -14,5 +14,7 @@ export const router = createRouter({
     { path: '/events', name: 'events', component: () => import('./views/EventTimeline.vue') },
     { path: '/event-candidates', name: 'event-candidates', component: () => import('./views/EventCandidates.vue') },
     { path: '/assets/:symbol', name: 'asset-lens', component: () => import('./views/AssetLens.vue') },
+    { path: '/research', name: 'research', component: () => import('./views/ResearchWorkbench.vue') },
+    { path: '/research/:id', name: 'research-detail', component: () => import('./views/ResearchReportDetail.vue'), props: true },
   ],
 })

@@ -1,0 +1,175 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue'
+import { api } from '@/api'
+import { renderMarkdown } from '@/markdown'
+
+const props = defineProps({ id: { type: String, required: true } })
+const report = ref(null)
+const userNotes = ref('')
+const error = ref('')
+const loading = ref(false)
+const exporting = ref('')
+const lastExportUrl = ref('')
+
+const renderedBody = computed(() => (report.value?.body_md ? renderMarkdown(report.value.body_md) : ''))
+const hasAuditFail = computed(() => (report.value?.audits || []).some((audit) => audit.status === 'fail'))
+const auditWarnings = computed(() => (report.value?.audits || []).filter((audit) => audit.status === 'warn'))
+const canExport = computed(() => Boolean(report.value?.body_md) && !exporting.value && !hasAuditFail.value)
+const externalEvidence = computed(() => (
+  report.value?.evidence_items || []
+).filter((item) => item.source_type !== 'local_context'))
+const localContextEvidence = computed(() => (
+  report.value?.evidence_items || []
+).filter((item) => item.source_type === 'local_context'))
+const sentiment = computed(() => report.value?.structured?.sentiment || null)
+
+async function loadReport() {
+  report.value = await api.getResearchReport(props.id)
+}
+
+async function generateReport() {
+  loading.value = true
+  error.value = ''
+  try {
+    report.value = await api.generateResearchReport(props.id, { user_notes: userNotes.value })
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    loading.value = false
+  }
+}
+
+async function exportReport(format) {
+  exporting.value = format
+  error.value = ''
+  try {
+    report.value = await api.createResearchExport(props.id, format)
+    lastExportUrl.value = api.researchExportUrl(props.id, format)
+    if (import.meta.env.MODE !== 'test') {
+      window.location.href = lastExportUrl.value
+    }
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    exporting.value = ''
+  }
+}
+
+onMounted(loadReport)
+</script>
+
+<template>
+  <section v-if="report" class="report-detail">
+    <header class="detail-head">
+      <div>
+        <h1>{{ report.title }}</h1>
+        <p>{{ report.subject_name }} · {{ report.ticker || '-' }} · {{ report.market || '-' }}</p>
+        <p>状态：{{ report.status }} · 建议：{{ report.recommendation || '-' }} · 置信度：{{ report.confidence || '-' }}</p>
+      </div>
+      <div class="head-actions">
+        <button class="generate-button" :disabled="loading" @click="generateReport">
+          {{ loading ? '生成中...' : '生成报告' }}
+        </button>
+        <p class="audit-status" :class="{ fail: hasAuditFail, warn: auditWarnings.length && !hasAuditFail }">
+          审计状态：{{ hasAuditFail ? 'fail' : (auditWarnings.length ? 'warn' : 'pass') }}
+        </p>
+        <div class="export-actions">
+          <button class="export-md" :disabled="!canExport" @click="exportReport('md')">导出 Markdown</button>
+          <button class="export-docx" :disabled="!canExport" @click="exportReport('docx')">导出 DOCX</button>
+          <button class="export-pptx" :disabled="!canExport" @click="exportReport('pptx')">导出 PPT</button>
+        </div>
+      </div>
+    </header>
+
+    <textarea v-model="userNotes" placeholder="补充关注点，例如：重点看AI投入、回购、监管风险。" />
+    <p v-if="error" class="error">{{ error }}</p>
+    <p v-if="lastExportUrl" class="download-link">
+      导出已生成：<a :href="lastExportUrl">下载文件</a>
+    </p>
+
+    <section class="panel">
+      <h2>最终报告</h2>
+      <div v-if="renderedBody" class="markdown-body" v-html="renderedBody" />
+      <p v-else class="muted">尚未生成。</p>
+    </section>
+
+    <section class="panel">
+      <h2>Agent 输出</h2>
+      <article v-for="output in report.agent_outputs" :key="output.id" class="artifact">
+        <strong>{{ output.agent_key }}</strong>
+        <p>{{ output.content_md }}</p>
+      </article>
+      <p v-if="!report.agent_outputs.length" class="muted">暂无 Agent 输出。</p>
+    </section>
+
+    <section class="panel">
+      <h2>证据台账</h2>
+      <h3>外部证据</h3>
+      <article v-for="item in externalEvidence" :key="item.id" class="artifact">
+        <strong>{{ item.title }}</strong>
+        <p>{{ item.source_type }} · {{ item.claim }}</p>
+      </article>
+      <p v-if="!externalEvidence.length" class="muted">暂无外部证据。</p>
+
+      <h3>本地上下文</h3>
+      <article v-for="item in localContextEvidence" :key="item.id" class="artifact">
+        <strong>{{ item.title }}</strong>
+        <p>{{ item.claim }}</p>
+      </article>
+      <p v-if="!localContextEvidence.length" class="muted">暂无本地上下文。</p>
+    </section>
+
+    <section class="panel">
+      <h2>市场情绪</h2>
+      <div v-if="sentiment" class="artifact">
+        <strong>{{ sentiment.sentiment_label }} · {{ sentiment.score }}</strong>
+        <p>窗口：{{ sentiment.window_start || '-' }} 至 {{ sentiment.window_end || '-' }}</p>
+        <p>驱动：{{ (sentiment.drivers || []).join('、') || '-' }}</p>
+        <p>矛盾：{{ (sentiment.contradictions || []).join('、') || '-' }}</p>
+      </div>
+      <p v-else class="muted">暂无市场情绪。</p>
+    </section>
+
+    <section class="panel">
+      <h2>审计</h2>
+      <article v-for="audit in report.audits" :key="audit.id" class="artifact">
+        <strong>{{ audit.status }}</strong>
+        <p>{{ audit.notes }}</p>
+      </article>
+      <p v-if="!report.audits.length" class="muted">暂无审计结果。</p>
+    </section>
+  </section>
+</template>
+
+<style scoped>
+.report-detail { max-width: 1160px; margin: 0 auto; }
+.detail-head { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; margin-bottom: 16px; }
+.detail-head h1 { margin: 0 0 8px; font-size: 28px; }
+.detail-head p { margin: 4px 0; color: #4b5563; }
+.head-actions { display: grid; gap: 10px; justify-items: end; }
+.generate-button,
+.export-actions button { padding: 10px 14px; border: 0; border-radius: 6px; background: #1f2937; color: white; cursor: pointer; }
+.generate-button:disabled,
+.export-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
+.export-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.export-actions button { background: #374151; }
+.audit-status { margin: 0; color: #166534; font-weight: 600; }
+.audit-status.warn { color: #92400e; }
+.audit-status.fail { color: #b91c1c; }
+textarea { width: 100%; min-height: 84px; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; margin-bottom: 16px; }
+.panel { border-top: 1px solid #e5e7eb; padding: 18px 0; }
+.panel h2 { margin: 0 0 12px; font-size: 20px; }
+.panel h3 { margin: 14px 0 8px; font-size: 16px; }
+.artifact { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+.artifact p { margin: 8px 0 0; color: #374151; }
+.markdown-body { line-height: 1.7; }
+.muted { color: #6b7280; }
+.error { color: #b91c1c; }
+.download-link { color: #1f2937; }
+.download-link a { color: #2563eb; }
+
+@media (max-width: 760px) {
+  .detail-head { display: block; }
+  .head-actions { justify-items: start; margin-top: 12px; }
+}
+</style>

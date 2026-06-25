@@ -19,6 +19,9 @@ from step2quant.core.models import Article
 from step2quant.knowledge import repository as repo
 from step2quant.knowledge import service
 from step2quant.knowledge.errors import ConflictError, NotFoundError, ValidationError
+from step2quant.research import generator as research_generator
+from step2quant.research import repository as research_repo
+from step2quant.research.exporter import export_report
 from step2quant.web import repository as feed_repo
 from step2quant.web.schemas import (
     ArticleAnalysisOut,
@@ -43,6 +46,10 @@ from step2quant.web.schemas import (
     MarketEventCreate,
     MarketEventOut,
     RelatedArticleOut,
+    ResearchReportCreate,
+    ResearchReportDetail,
+    ResearchReportGenerate,
+    ResearchReportSummary,
     SignalArticleOut,
     SignalClusterOut,
     SourceOut,
@@ -296,6 +303,87 @@ def feed_article(article_id: UUID, s: Session = Depends(get_session)):
     if article is None:
         raise HTTPException(status_code=404, detail="article not found")
     return article
+
+
+research = APIRouter(prefix="/api/research", tags=["research"])
+
+
+@research.get("/reports", response_model=list[ResearchReportSummary])
+def list_research_reports(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    s: Session = Depends(get_session),
+):
+    return research_repo.list_reports(s, limit=limit, offset=offset)
+
+
+@research.post("/reports", response_model=ResearchReportDetail, status_code=201)
+def create_research_report(payload: ResearchReportCreate, s: Session = Depends(get_session)):
+    report = research_repo.create_report(
+        s,
+        report_type=payload.report_type,
+        subject_name=payload.subject_name,
+        ticker=payload.ticker,
+        market=payload.market,
+        title=payload.title,
+        brief=payload.brief,
+    )
+    s.flush()
+    return research_repo.get_report(s, report.id)
+
+
+@research.get("/reports/{report_id}", response_model=ResearchReportDetail)
+def get_research_report(report_id: UUID, s: Session = Depends(get_session)):
+    report = research_repo.get_report(s, report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="research report not found")
+    return report
+
+
+@research.post("/reports/{report_id}/generate", response_model=ResearchReportDetail)
+def generate_research_report(
+    report_id: UUID,
+    payload: ResearchReportGenerate,
+    s: Session = Depends(get_session),
+):
+    try:
+        report = research_generator.generate_report(s, report_id, user_notes=payload.user_notes)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="research report not found") from None
+    s.flush()
+    return research_repo.get_report(s, report.id)
+
+
+@research.post("/reports/{report_id}/exports/{format}", response_model=ResearchReportDetail)
+def create_research_export(report_id: UUID, format: str, s: Session = Depends(get_session)):
+    output_dir = Path("tmp/research_exports")
+    try:
+        export_report(s, report_id, format, output_dir=output_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    s.flush()
+    report = research_repo.get_report(s, report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="research report not found")
+    return report
+
+
+@research.get("/reports/{report_id}/exports/{format}")
+def download_research_export(report_id: UUID, format: str, s: Session = Depends(get_session)):
+    report = research_repo.get_report(s, report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="research report not found")
+    export = next((item for item in report.exports if item.format == format), None)
+    if export is None:
+        raise HTTPException(status_code=404, detail="export not found")
+    media_types = {
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }
+    return FileResponse(
+        export.file_path,
+        filename=Path(export.file_path).name,
+        media_type=media_types.get(format),
+    )
 
 
 signals = APIRouter(prefix="/api/signals", tags=["signals"])
@@ -645,6 +733,7 @@ def create_app() -> FastAPI:
 
     app.include_router(knowledge)
     app.include_router(feed)
+    app.include_router(research)
     app.include_router(signals)
     app.include_router(event_candidates)
     app.include_router(events)

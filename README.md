@@ -98,6 +98,33 @@ cd frontend && npm install && npm run dev
 cd frontend && npm run build
 ```
 
+## Research Workbench
+
+The research workbench generates auditable Chinese investment research reports from
+fresh external evidence. Local step2Quant articles, signal clusters, and knowledge
+cards can be included as context, but they are not authoritative report evidence.
+It combines:
+
+- ai-berkshire-style Chinese value-investing report structure
+- ai-hedge-fund-style investor persona viewpoints
+- financial-services-style source citation and audit discipline
+
+Run the API and frontend, then open `/research`. Generate Markdown first, then use
+the report detail export buttons for DOCX or PPT.
+
+```bash
+uv run python -m step2quant.web
+cd frontend && npm run dev
+```
+
+MVP output is Markdown with DOCX/PPT export buttons. Excel modeling and paid
+data-provider integrations are future phases.
+
+Implementation and verification details:
+
+- `docs/plans/2026-06-25-research-workbench.md`
+- `docs/plans/2026-06-25-research-workbench-test-plan.md`
+
 ### Run the whole console in Docker (all pages, one command)
 
 The root `docker-compose.yml` builds a single image (multi-stage: Vite builds the

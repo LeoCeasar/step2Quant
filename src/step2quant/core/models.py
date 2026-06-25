@@ -74,6 +74,172 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ResearchReport(Base):
+    __tablename__ = "research_reports"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    subject_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    ticker: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    market: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
+    recommendation: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    confidence: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    brief: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    structured: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    body_md: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    agent_outputs = orm_relationship(
+        "ResearchAgentOutput", cascade="all, delete-orphan", back_populates="report"
+    )
+    evidence_items = orm_relationship(
+        "ResearchEvidence", cascade="all, delete-orphan", back_populates="report"
+    )
+    audits = orm_relationship(
+        "ResearchAudit", cascade="all, delete-orphan", back_populates="report"
+    )
+    exports = orm_relationship(
+        "ResearchExport", cascade="all, delete-orphan", back_populates="report"
+    )
+    agent_runs = orm_relationship(
+        "ResearchAgentRun", cascade="all, delete-orphan", back_populates="report"
+    )
+
+
+class ResearchAgentOutput(Base):
+    __tablename__ = "research_agent_outputs"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("research_reports.id"), nullable=False
+    )
+    agent_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    role: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_project: Mapped[str] = mapped_column(String(64), nullable=False)
+    conclusion: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    confidence: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    content_md: Mapped[str] = mapped_column(Text, nullable=False)
+    structured: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    report = orm_relationship("ResearchReport", back_populates="agent_outputs")
+
+    __table_args__ = (
+        UniqueConstraint("report_id", "agent_key", name="uq_research_agent_report_key"),
+        Index("ix_research_agent_outputs_report_id", "report_id"),
+    )
+
+
+class ResearchAgentRun(Base):
+    __tablename__ = "research_agent_runs"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("research_reports.id"), nullable=False
+    )
+    agent_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    structured: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    report = orm_relationship("ResearchReport", back_populates="agent_runs")
+
+    __table_args__ = (
+        UniqueConstraint("report_id", "agent_key", name="uq_research_agent_run_report_key"),
+        Index("ix_research_agent_runs_report_id", "report_id"),
+    )
+
+
+class ResearchEvidence(Base):
+    __tablename__ = "research_evidence"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("research_reports.id"), nullable=False
+    )
+    source_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    article_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("articles.id"), nullable=True
+    )
+    cluster_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("news_clusters.id"), nullable=True
+    )
+    card_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("knowledge_cards.id"), nullable=True
+    )
+    event_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("market_events.id"), nullable=True
+    )
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    retrieved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claim: Mapped[str] = mapped_column(Text, nullable=False)
+    metric_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    metric_value: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    metric_unit: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    confidence: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    report = orm_relationship("ResearchReport", back_populates="evidence_items")
+    article = orm_relationship("Article", foreign_keys=[article_id])
+
+    __table_args__ = (Index("ix_research_evidence_report_id", "report_id"),)
+
+
+class ResearchAudit(Base):
+    __tablename__ = "research_audits"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("research_reports.id"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    checks: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    report = orm_relationship("ResearchReport", back_populates="audits")
+
+    __table_args__ = (Index("ix_research_audits_report_id", "report_id"),)
+
+
+class ResearchExport(Base):
+    __tablename__ = "research_exports"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    report_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("research_reports.id"), nullable=False
+    )
+    format: Mapped[str] = mapped_column(String(16), nullable=False)
+    file_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    report = orm_relationship("ResearchReport", back_populates="exports")
+
+    __table_args__ = (
+        UniqueConstraint("report_id", "format", name="uq_research_export_report_format"),
+        Index("ix_research_exports_report_id", "report_id"),
+    )
+
+
 class Article(Base):
     __tablename__ = "articles"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

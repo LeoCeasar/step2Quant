@@ -30,3 +30,16 @@ def test_export_report_writes_md_docx_and_pptx(session, tmp_path):
     assert Path(md.file_path).exists()
     assert Path(docx.file_path).exists()
     assert Path(pptx.file_path).exists()
+
+
+def test_same_title_reports_do_not_collide(session, tmp_path):
+    a = repository.create_report(session, report_type="company_deep_dive", subject_name="Tencent",
+                                 ticker=None, market=None, title="同名报告", brief={})
+    b = repository.create_report(session, report_type="company_deep_dive", subject_name="Tencent",
+                                 ticker=None, market=None, title="同名报告", brief={})
+    a.body_md = "# A"
+    b.body_md = "# B"
+    session.commit()
+    export_a = export_report(session, a.id, "md", output_dir=tmp_path)
+    export_b = export_report(session, b.id, "md", output_dir=tmp_path)
+    assert export_a.file_path != export_b.file_path

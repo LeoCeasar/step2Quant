@@ -37,7 +37,7 @@ def export_report(
         raise ValueError("report audit fail; export blocked")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    path = output_dir / f"{_safe_name(report.title)}.{format}"
+    path = output_dir / f"{_safe_name(report.title)}-{report.id}.{format}"
     markdown = _markdown_with_audit_warnings(report)
 
     if format == "md":

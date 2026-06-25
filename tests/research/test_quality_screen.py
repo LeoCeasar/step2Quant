@@ -96,3 +96,12 @@ def test_quality_screen_output_can_feed_company_deep_dive_workflow():
     )
     assert workflow.template_key == "quality_screen"
     assert "Buffett Checklist" in markdown
+
+
+def test_empty_fcf_evidence_is_gray_not_pass():
+    company = CompanyQualityInput(
+        name="X", ticker="X", metrics={"roe": 0.2, "debt_to_equity": 0.3},
+        evidence_by_metric={"fcf": []},
+    )
+    result = run_quality_screen(company)
+    assert result.status == "gray"

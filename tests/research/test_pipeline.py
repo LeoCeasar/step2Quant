@@ -147,3 +147,21 @@ def test_private_company_sets_recommendation_and_grade(session):
     spec = result.structured["specialist"]
     assert spec["information_richness_grade"] == "C"
     assert result.recommendation == "insufficient_data"
+
+
+def test_quality_screen_report_produces_ranked_table(session):
+    report = repository.create_report(
+        session, report_type="quality_screen", subject_name="ScreenCo",
+        ticker="SCO", market="US", title=None,
+        brief={"companies": [
+            {"name": "A", "ticker": "A", "metrics": {"roe": 0.2, "debt_to_equity": 0.3},
+             "evidence_by_metric": {"fcf": ["e1"]}},
+            {"name": "B", "ticker": "B", "metrics": {"roe": 0.05, "debt_to_equity": 2.0},
+             "evidence_by_metric": {}},
+        ]},
+    )
+    session.commit()
+    result = generate_report(session, report.id)
+    screen = result.structured["specialist"]["screen"]
+    assert [row["name"] for row in screen] == ["A", "B"]  # ranked by score desc
+    assert screen[1]["status"] == "gray"

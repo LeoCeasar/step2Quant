@@ -26,6 +26,10 @@ from step2quant.research.orchestrator import (
     run_agent_orchestration,
     runs_by_key,
 )
+from step2quant.research.quality_screen import (
+    CompanyQualityInput,
+    rank_quality_screen,
+)
 from step2quant.research.sentiment import (
     SentimentEvidence,
     SentimentSummary,
@@ -312,9 +316,35 @@ def handle_private_company(ctx: PipelineContext) -> None:
     ctx.report.structured["specialist"] = context
 
 
+def _quality_inputs_from_brief(ctx: PipelineContext) -> list[CompanyQualityInput]:
+    companies = ctx.report.brief.get("companies")
+    if not companies:
+        companies = [{"name": ctx.report.subject_name, "ticker": ctx.report.ticker}]
+    return [
+        CompanyQualityInput(
+            name=c.get("name", ""), ticker=c.get("ticker"),
+            metrics=c.get("metrics", {}), evidence_by_metric=c.get("evidence_by_metric", {}),
+            governance_red_flags=list(c.get("governance_red_flags", [])),
+        )
+        for c in companies
+    ]
+
+
+def handle_quality_screen(ctx: PipelineContext) -> None:
+    results = rank_quality_screen(_quality_inputs_from_brief(ctx))
+    ctx.report.structured["specialist"] = {
+        "screen": [
+            {"name": r.name, "ticker": r.ticker, "status": r.status,
+             "score": r.score, "reasons": r.reasons}
+            for r in results
+        ]
+    }
+
+
 SPECIALIST_HANDLERS: dict[str, Callable[[PipelineContext], None]] = {
     "management_deep_dive": handle_management,
     "private_company_research": handle_private_company,
+    "quality_screen": handle_quality_screen,
 }
 
 

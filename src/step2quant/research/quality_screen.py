@@ -54,7 +54,7 @@ def run_quality_screen(company: CompanyQualityInput) -> QualityScreenResult:
     else:
         reasons.append("debt level above quality threshold")
 
-    if "fcf" not in company.evidence_by_metric:
+    if not company.evidence_by_metric.get("fcf"):
         reasons.append("missing FCF evidence")
         return QualityScreenResult(
             name=company.name,

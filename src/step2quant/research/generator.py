@@ -5,8 +5,9 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from step2quant.core.config import load_settings
 from step2quant.core.models import ResearchReport
-from step2quant.research.ai import FakeAIClient, ResearchAIClient
+from step2quant.research.ai import FakeAIClient, ResearchAIClient, ResearchLLMClient
 from step2quant.research.evidence import EvidenceCandidate, EvidenceProvider, FakeEvidenceProvider
 from step2quant.research.pipeline import PipelineContext, run_pipeline
 from step2quant.research.repository import get_report
@@ -24,6 +25,18 @@ def _default_providers(report: ResearchReport) -> list[EvidenceProvider]:
             )
         ])
     ]
+
+
+def _default_ai_client() -> ResearchAIClient:
+    ai = load_settings().ai
+    if ai.enabled and ai.api_key and ai.model:
+        return ResearchLLMClient(
+            api_key=ai.api_key,
+            model=ai.model,
+            base_url=ai.base_url or "https://api.openai.com/v1",
+            api_style=ai.api_style,
+        )
+    return FakeAIClient()
 
 
 def generate_report(
@@ -47,7 +60,7 @@ def generate_report(
         s=s,
         report=report,
         workflow=get_workflow(report.report_type),
-        ai_client=ai_client or FakeAIClient(),
+        ai_client=ai_client or _default_ai_client(),
         providers=evidence_providers or _default_providers(report),
         now=now or datetime.now(UTC),
         user_notes=user_notes,

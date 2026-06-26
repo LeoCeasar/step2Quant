@@ -92,6 +92,8 @@ class PipelineContext:
     specialist_recommendation: tuple[str, str] | None = None
     specialist_audits: list[ResearchAudit] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    concurrent: bool = False
+    commit_progress: bool = False
 
 
 def _template_key(workflow: ResearchWorkflow) -> str:
@@ -156,7 +158,7 @@ def agent_stage(ctx: PipelineContext) -> None:
 
     ctx.upstream_outputs = run_agent_orchestration(
         ctx.s, ctx.report.id, agent_keys=list(ctx.workflow.agent_keys),
-        runner=runner, synchronous=True,
+        runner=runner, synchronous=not ctx.concurrent, commit_each=ctx.commit_progress,
     )
     ctx.report.agent_outputs.clear()
     ctx.s.flush()

@@ -38,10 +38,15 @@ def run_agent_orchestration(
     runner: AgentRunner,
     max_concurrency: int = 4,
     synchronous: bool = True,
+    commit_each: bool = False,
 ) -> dict[str, dict]:
     report = get_report(s, report_id)
     if report is None:
         raise ValueError(f"report not found: {report_id}")
+
+    # When commit_each is set (async background generation), commit after every
+    # agent so ResearchAgentRun.status becomes visible to progress polling.
+    after_each = s.commit if commit_each else None
 
     report.agent_runs.clear()
     s.flush()
@@ -71,9 +76,12 @@ def run_agent_orchestration(
         upstream_outputs,
         max_concurrency=max_concurrency,
         synchronous=synchronous,
+        after_each=after_each,
     )
-    _run_agent_batch(synthesis, runs, runner, upstream_outputs, synchronous=True)
-    _run_agent_batch(audit, runs, runner, upstream_outputs, synchronous=True)
+    _run_agent_batch(synthesis, runs, runner, upstream_outputs, synchronous=True,
+                     after_each=after_each)
+    _run_agent_batch(audit, runs, runner, upstream_outputs, synchronous=True,
+                     after_each=after_each)
 
     if any(runs[key].status == "failed" for key in REQUIRED_AGENT_KEYS if key in runs):
         report.status = "failed"
@@ -89,10 +97,13 @@ def _run_agent_batch(
     *,
     max_concurrency: int = 4,
     synchronous: bool = True,
+    after_each: Callable[[], None] | None = None,
 ) -> None:
     if synchronous or len(agent_keys) <= 1:
         for agent_key in agent_keys:
             _run_one(agent_key, runs[agent_key], runner, upstream_outputs)
+            if after_each is not None:
+                after_each()
         return
 
     with ThreadPoolExecutor(max_workers=max_concurrency) as executor:
@@ -111,11 +122,13 @@ def _run_agent_batch(
                 run.status = "failed"
                 run.error = str(exc)
                 run.completed_at = datetime.now(UTC)
-                continue
-            run.status = "completed"
-            run.structured = result.output
-            run.completed_at = datetime.now(UTC)
-            upstream_outputs[agent_key] = result.output
+            else:
+                run.status = "completed"
+                run.structured = result.output
+                run.completed_at = datetime.now(UTC)
+                upstream_outputs[agent_key] = result.output
+            if after_each is not None:
+                after_each()
 
 
 def _run_one(

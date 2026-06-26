@@ -55,6 +55,8 @@ def generate_report(
     ai_client: ResearchAIClient | None = None,
     evidence_providers: list[EvidenceProvider] | None = None,
     now: datetime | None = None,
+    concurrent: bool = False,
+    commit_progress: bool = False,
 ) -> ResearchReport:
     report = get_report(s, report_id)
     if report is None:
@@ -72,6 +74,8 @@ def generate_report(
         providers=evidence_providers or _default_providers(report, s),
         now=now or datetime.now(UTC),
         user_notes=user_notes,
+        concurrent=concurrent,
+        commit_progress=commit_progress,
     )
     run_pipeline(ctx)
 

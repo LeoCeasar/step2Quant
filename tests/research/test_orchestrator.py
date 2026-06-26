@@ -41,6 +41,49 @@ class RecordingRunner:
         return AgentExecutionResult(agent_key=agent_key, output={"agent_key": agent_key})
 
 
+def test_commit_each_commits_after_every_agent(session):
+    report = _report(session)
+    runner = RecordingRunner()
+    counter = {"n": 0}
+    original_commit = session.commit
+
+    def counting_commit():
+        counter["n"] += 1
+        return original_commit()
+
+    session.commit = counting_commit
+    run_agent_orchestration(
+        session,
+        report.id,
+        agent_keys=["business_quality", "risk_red_team", "report_writer", "report_auditor"],
+        runner=runner,
+        synchronous=True,
+        commit_each=True,
+    )
+    assert counter["n"] >= 4
+
+
+def test_commit_each_default_does_not_commit(session):
+    report = _report(session)
+    runner = RecordingRunner()
+    counter = {"n": 0}
+    original_commit = session.commit
+
+    def counting_commit():
+        counter["n"] += 1
+        return original_commit()
+
+    session.commit = counting_commit
+    run_agent_orchestration(
+        session,
+        report.id,
+        agent_keys=["business_quality", "report_writer", "report_auditor"],
+        runner=runner,
+        synchronous=True,
+    )
+    assert counter["n"] == 0
+
+
 def test_independent_agents_can_run_concurrently(session):
     report = _report(session)
     runner = RecordingRunner()

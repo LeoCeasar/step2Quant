@@ -64,8 +64,20 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Research report generation runs in this process, so it needs the real LLM +
+    # evidence keys. They live in the gitignored config/secrets.env (AI enabled,
+    # OpenAI-compatible + Tavily + FMP keys) and are injected via env_file.
+    # The environment: block below overrides the host-oriented DB/SMTP values from
+    # that file (environment wins over env_file) so the container still talks to the
+    # in-network postgres/mailpit instead of localhost.
+    env_file:
+      - config/secrets.env
     environment:
-      <<: *common_env
+      STEP2QUANT_DB_URL: postgresql+psycopg://step2quant:step2quant_dev@postgres:5432/step2quant
+      STEP2QUANT_SMTP_HOST: mailpit
+      STEP2QUANT_SMTP_PORT: "1025"
+      STEP2QUANT_SMTP_FROM: step2quant-bot@local
+      STEP2QUANT_SMTP_TO: rrong0816@gmail.com
       STEP2QUANT_WEB_HOST: 0.0.0.0
       STEP2QUANT_WEB_PORT: "8000"
     ports:

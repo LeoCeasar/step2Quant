@@ -1,8 +1,35 @@
 from datetime import UTC, datetime
 
+from step2quant.core.models import Article, ArticleAnalysis, Source
 from step2quant.research import repository
 from step2quant.research.ai import FakeAIClient
 from step2quant.research.generator import generate_report
+
+
+def _seed_local_news(session, *, subject_name="Tencent", ticker="0700"):
+    source = Source(slug="news", name="News", adapter="rss")
+    session.add(source)
+    session.flush()
+    article = Article(
+        source_id=source.id,
+        external_id="seed-news",
+        url="https://example.com/seed-news",
+        title=f"{subject_name} update",
+    )
+    session.add(article)
+    session.flush()
+    session.add(
+        ArticleAnalysis(
+            article_id=article.id,
+            title_zh=f"{subject_name} 最新进展",
+            summary_zh="本地新闻摘要。",
+            entities=[subject_name],
+            tickers=[ticker],
+            final_signal_score=8,
+            confidence="high",
+        )
+    )
+    session.flush()
 
 
 def test_sentiment_stage_populates_structured(session):
@@ -100,6 +127,7 @@ def test_xlsx_export_contains_real_valuation(session, tmp_path):
 
 
 def test_report_writer_buy_conclusion_yields_buy(session):
+    _seed_local_news(session)
     report = repository.create_report(
         session, report_type="company_deep_dive", subject_name="Tencent",
         ticker="0700", market="HK", title=None, brief={},
@@ -113,6 +141,7 @@ def test_report_writer_buy_conclusion_yields_buy(session):
 
 
 def test_low_confidence_buy_is_audited_fail(session):
+    _seed_local_news(session)
     report = repository.create_report(
         session, report_type="company_deep_dive", subject_name="Tencent",
         ticker="0700", market="HK", title=None, brief={},

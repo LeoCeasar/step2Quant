@@ -8,23 +8,15 @@ from sqlalchemy.orm import Session
 from step2quant.core.config import load_settings
 from step2quant.core.models import ResearchReport
 from step2quant.research.ai import FakeAIClient, ResearchAIClient, ResearchLLMClient
-from step2quant.research.evidence import EvidenceCandidate, EvidenceProvider, FakeEvidenceProvider
+from step2quant.research.evidence import EvidenceProvider
 from step2quant.research.pipeline import PipelineContext, run_pipeline
+from step2quant.research.providers.local_articles import LocalArticlesEvidenceProvider
 from step2quant.research.repository import get_report
 from step2quant.research.workflows import get_workflow
 
 
-def _default_providers(report: ResearchReport) -> list[EvidenceProvider]:
-    return [
-        FakeEvidenceProvider([
-            EvidenceCandidate(
-                source_type="research_placeholder",
-                title=f"{report.subject_name} external research placeholder",
-                claim="真实实现应替换为 filings/search/financial-data/sentiment providers.",
-                confidence="low",
-            )
-        ])
-    ]
+def _default_providers(report: ResearchReport, session: Session) -> list[EvidenceProvider]:
+    return [LocalArticlesEvidenceProvider(session=session)]
 
 
 def _default_ai_client() -> ResearchAIClient:
@@ -61,7 +53,7 @@ def generate_report(
         report=report,
         workflow=get_workflow(report.report_type),
         ai_client=ai_client or _default_ai_client(),
-        providers=evidence_providers or _default_providers(report),
+        providers=evidence_providers or _default_providers(report, s),
         now=now or datetime.now(UTC),
         user_notes=user_notes,
     )

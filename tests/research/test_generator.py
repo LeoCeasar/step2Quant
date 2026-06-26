@@ -1,9 +1,37 @@
+from step2quant.core.models import Article, ArticleAnalysis, Source
 from step2quant.research import generator, repository
 from step2quant.research.ai import FakeAIClient, ResearchLLMClient
 from step2quant.research.generator import generate_report
 
 
+def _seed_local_news(session, *, subject_name, ticker):
+    source = Source(slug="news", name="News", adapter="rss")
+    session.add(source)
+    session.flush()
+    article = Article(
+        source_id=source.id,
+        external_id="seed-1",
+        url="https://example.com/seed-1",
+        title=f"{subject_name} update",
+    )
+    session.add(article)
+    session.flush()
+    session.add(
+        ArticleAnalysis(
+            article_id=article.id,
+            title_zh=f"{subject_name} 最新进展",
+            summary_zh="本地新闻摘要。",
+            entities=[subject_name],
+            tickers=[ticker],
+            final_signal_score=8,
+            confidence="high",
+        )
+    )
+    session.flush()
+
+
 def test_generate_report_creates_agent_outputs_audit_and_markdown(session):
+    _seed_local_news(session, subject_name="Tencent", ticker="0700")
     report = repository.create_report(
         session,
         report_type="company_deep_dive",

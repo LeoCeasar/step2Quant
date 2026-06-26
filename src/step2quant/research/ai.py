@@ -4,6 +4,8 @@ import json
 from dataclasses import dataclass
 from typing import Protocol
 
+import httpx
+
 from step2quant.research.agents import ResearchAgentSpec
 from step2quant.research.prompts import build_agent_prompt
 
@@ -82,6 +84,88 @@ class FakeAIClient:
         return base
 
 
+class ResearchLLMClient:
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        base_url: str = "https://api.openai.com/v1",
+        api_style: str = "chat_completions",
+        timeout: float = 60.0,
+        http_client: httpx.Client | None = None,
+    ) -> None:
+        self.api_key = api_key
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self.api_style = api_style
+        self._client = http_client or httpx.Client(timeout=timeout)
+
+    def run_agent(
+        self,
+        *,
+        agent: ResearchAgentSpec,
+        report_context: dict,
+        evidence_context: list[dict],
+        upstream_outputs: dict[str, dict],
+    ) -> str:
+        prompt = build_agent_prompt(
+            agent=agent,
+            report_context=report_context,
+            evidence_context=evidence_context,
+            upstream_outputs=upstream_outputs,
+        )
+        try:
+            if self.api_style == "responses":
+                return self._call_responses(prompt)
+            return self._call_chat_completions(prompt)
+        except httpx.HTTPError as exc:
+            raise ValueError(f"research LLM call failed: {exc}") from exc
+
+    def _call_chat_completions(self, prompt: str) -> str:
+        response = self._client.post(
+            f"{self.base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": self.model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "你是严谨的投研分析 agent。只返回一个合法 JSON 对象，"
+                            "不要 markdown 代码块、不要解释。"
+                        ),
+                    },
+                    {"role": "user", "content": prompt},
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0,
+            },
+        )
+        response.raise_for_status()
+        return _extract_chat_text(_decode_llm_json(response))
+
+    def _call_responses(self, prompt: str) -> str:
+        response = self._client.post(
+            f"{self.base_url}/responses",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": self.model,
+                "instructions": "只返回一个合法 JSON 对象，不要解释。",
+                "input": prompt,
+                "store": False,
+            },
+        )
+        response.raise_for_status()
+        return _extract_responses_text(_decode_llm_json(response))
+
+
 def run_structured_agent(
     *,
     agent: ResearchAgentSpec,
@@ -147,3 +231,30 @@ def _validate_claim_evidence(payload: dict, valid_evidence_ids: set[str]) -> Non
         for evidence_id in claim.get("evidence_ids", []):
             if evidence_id not in valid_evidence_ids:
                 raise ValueError(f"invalid evidence reference: {evidence_id}")
+
+
+def _decode_llm_json(response: httpx.Response) -> dict:
+    try:
+        return response.json()
+    except json.JSONDecodeError as exc:
+        snippet = response.text[:200].strip() or "(empty response)"
+        raise ValueError(f"research LLM response is not valid JSON: {snippet}") from exc
+
+
+def _extract_chat_text(data: dict) -> str:
+    choices = data.get("choices") or []
+    if choices:
+        content = (choices[0].get("message") or {}).get("content")
+        if isinstance(content, str) and content:
+            return content
+    raise ValueError("research LLM chat completion missing message content")
+
+
+def _extract_responses_text(data: dict) -> str:
+    for item in data.get("output", []):
+        for content in item.get("content", []):
+            if content.get("type") == "output_text" and "text" in content:
+                return content["text"]
+    if isinstance(data.get("output_text"), str) and data["output_text"]:
+        return data["output_text"]
+    raise ValueError("research LLM responses payload missing output text")

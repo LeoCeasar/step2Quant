@@ -16,7 +16,8 @@ class ResearchWorkflow:
     required_any_brief_fields: tuple[str, ...] = ()
 
 
-DEFAULT_AGENT_KEYS = tuple(AGENT_REGISTRY)
+CRYPTO_AGENT_KEYS = ("crypto_protocol", "tokenomics", "onchain_flow")
+DEFAULT_AGENT_KEYS = tuple(key for key in AGENT_REGISTRY if key not in CRYPTO_AGENT_KEYS)
 
 WORKFLOWS: dict[str, ResearchWorkflow] = {
     "company_deep_dive": ResearchWorkflow(
@@ -144,6 +145,36 @@ WORKFLOWS: dict[str, ResearchWorkflow] = {
         agent_keys=("evidence_analyst", "risk_red_team", "report_writer", "report_auditor"),
         audit_checks=("kill_criteria", "thesis_status", "evidence_updates"),
         required_brief_fields=("original_thesis", "kill_criteria"),
+    ),
+    "crypto_asset_deep_dive": ResearchWorkflow(
+        key="crypto_asset_deep_dive",
+        template_key="crypto_asset_deep_dive",
+        provider_capabilities=(
+            "web_search",
+            "financial_data",
+            "sentiment",
+            "crypto_market_data",
+            "onchain",
+        ),
+        agent_keys=(
+            "evidence_analyst",
+            "crypto_protocol",
+            "tokenomics",
+            "onchain_flow",
+            "technical_analysis",
+            "market_sentiment",
+            "catalyst_analyst",
+            "risk_red_team",
+            "report_writer",
+            "report_auditor",
+        ),
+        audit_checks=(
+            "crypto_data_coverage",
+            "tokenomics_sources",
+            "onchain_sources",
+            "sentiment_freshness",
+            "recommendation_consistency",
+        ),
     ),
 }
 

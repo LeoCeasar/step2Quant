@@ -96,3 +96,41 @@ class FMPMetricClient:
                 )
             )
         return records
+
+    def fetch_ohlcv(
+        self,
+        *,
+        subject_name: str,
+        ticker: str | None,
+        market: str | None,
+        limit: int = 120,
+    ) -> list[dict]:
+        if not ticker:
+            return []
+        symbol = self._symbol(ticker, market)
+        response = self._client.get(
+            f"{self.base_url}/historical-price-eod/full",
+            params={"symbol": symbol, "apikey": self.api_key},
+        )
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, list):
+            return []
+        rows = []
+        for row in data:
+            if not isinstance(row, dict):
+                continue
+            rows.append(
+                {
+                    "date": row.get("date"),
+                    "open": str(row.get("open")),
+                    "high": str(row.get("high")),
+                    "low": str(row.get("low")),
+                    "close": str(row.get("close")),
+                    "volume": str(row.get("volume")),
+                }
+            )
+        rows = sorted(rows, key=lambda item: item.get("date") or "")
+        if limit > 0:
+            rows = rows[-limit:]
+        return rows

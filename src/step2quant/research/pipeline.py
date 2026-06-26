@@ -38,10 +38,12 @@ from step2quant.research.quality_screen import (
 )
 from step2quant.research.render_sections import (
     render_catalyst_section,
+    render_crypto_section,
     render_macro_policy_section,
     render_risk_matrix_section,
     render_sentiment_section,
     render_specialist_context,
+    render_technical_section,
     render_valuation_section,
 )
 from step2quant.research.sentiment import (
@@ -50,6 +52,7 @@ from step2quant.research.sentiment import (
     analyze_sentiment,
     apply_sentiment_to_recommendation,
 )
+from step2quant.research.technical import TechnicalBarsProvider, analyze_technical_bars
 from step2quant.research.templates import (
     TEMPLATE_NAMES,
     audit_required_sections,
@@ -86,6 +89,7 @@ class PipelineContext:
     ai_client: ResearchAIClient
     providers: list[EvidenceProvider]
     now: datetime
+    technical_provider: TechnicalBarsProvider | None = None
     user_notes: str | None = None
     evidence: list[EvidenceCandidate] = field(default_factory=list)
     report_context: dict = field(default_factory=dict)
@@ -230,6 +234,53 @@ def macro_policy_stage(ctx: PipelineContext) -> None:
     macro_policy = raw.get("macro_policy")
     if isinstance(macro_policy, dict):
         ctx.report.structured["macro_policy"] = macro_policy
+
+
+def technical_stage(ctx: PipelineContext) -> None:
+    if "technical_analysis" not in ctx.workflow.agent_keys:
+        return
+    ohlcv = ctx.report.brief.get("ohlcv")
+    if isinstance(ohlcv, list):
+        ctx.report.structured["technical_analysis"] = analyze_technical_bars(ohlcv)
+        return
+    if ctx.technical_provider is not None:
+        try:
+            provider_bars = ctx.technical_provider.fetch_ohlcv(
+                subject_name=ctx.report.subject_name,
+                ticker=ctx.report.ticker,
+                market=ctx.report.market,
+                limit=120,
+            )
+        except Exception as exc:
+            ctx.warnings.append(f"技术面行情数据获取失败: {exc}")
+        else:
+            if provider_bars:
+                ctx.report.structured["technical_analysis"] = analyze_technical_bars(
+                    provider_bars
+                )
+                return
+    raw = ctx.upstream_outputs.get("technical_analysis", {})
+    technical = raw.get("technical_analysis")
+    if isinstance(technical, dict):
+        ctx.report.structured["technical_analysis"] = technical
+
+
+def crypto_stage(ctx: PipelineContext) -> None:
+    crypto_keys = {
+        "protocol": ("crypto_protocol", "crypto_protocol"),
+        "tokenomics": ("tokenomics", "tokenomics"),
+        "onchain": ("onchain_flow", "onchain_flow"),
+    }
+    if not any(agent_key in ctx.workflow.agent_keys for agent_key, _ in crypto_keys.values()):
+        return
+    crypto: dict[str, dict] = {}
+    for section_key, (agent_key, payload_key) in crypto_keys.items():
+        raw = ctx.upstream_outputs.get(agent_key, {})
+        payload = raw.get(payload_key)
+        if isinstance(payload, dict):
+            crypto[section_key] = payload
+    if crypto:
+        ctx.report.structured["crypto"] = crypto
 
 
 def _decimal_or_none(value) -> Decimal | None:
@@ -573,6 +624,10 @@ def render_stage(ctx: PipelineContext) -> None:
         "macro_policy_section": render_macro_policy_section(
             report.structured.get("macro_policy")
         ),
+        "technical_section": render_technical_section(
+            report.structured.get("technical_analysis")
+        ),
+        "crypto_section": render_crypto_section(report.structured.get("crypto")),
         **render_specialist_context(
             report.report_type, report.structured.get("specialist"),
             subject_name=report.subject_name,
@@ -592,6 +647,8 @@ def run_pipeline(ctx: PipelineContext) -> None:
     sentiment_stage(ctx)
     catalyst_stage(ctx)
     macro_policy_stage(ctx)
+    technical_stage(ctx)
+    crypto_stage(ctx)
     valuation_stage(ctx)
     specialist_stage(ctx)
     recommendation_stage(ctx)

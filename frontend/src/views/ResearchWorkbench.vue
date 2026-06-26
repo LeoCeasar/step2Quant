@@ -24,6 +24,7 @@ const reportTypes = [
   { value: 'industry_funnel', label: '行业漏斗' },
   { value: 'ic_memo', label: 'IC Memo' },
   { value: 'price_move', label: '价格异动报告' },
+  { value: 'crypto_asset_deep_dive', label: '加密资产深度报告' },
 ]
 
 const showReportingPeriod = computed(() => form.report_type === 'earnings_update')

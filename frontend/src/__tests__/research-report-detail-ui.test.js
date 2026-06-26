@@ -177,6 +177,79 @@ describe('ResearchReportDetail', () => {
     expect(wrapper.text()).toContain('降息周期')
   })
 
+  it('renders technical analysis panel', async () => {
+    api.getResearchReport.mockResolvedValue({
+      ...report,
+      body_md: '# Ready',
+      audits: [],
+      structured: {
+        technical_analysis: {
+          status: 'ready',
+          trend: 'uptrend',
+          support_level: '95',
+          resistance_level: '120',
+          stop_loss: '90',
+          summary: '回撤到支撑区更有性价比。',
+        },
+      },
+    })
+
+    const wrapper = mount(ResearchReportDetail, { props: { id: 'r1' } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('技术面')
+    expect(wrapper.text()).toContain('uptrend')
+    expect(wrapper.text()).toContain('95')
+    expect(wrapper.text()).toContain('90')
+  })
+
+  it('renders crypto asset structured panels', async () => {
+    api.getResearchReport.mockResolvedValue({
+      ...report,
+      title: 'Ethereum 加密资产深度报告',
+      subject_name: 'Ethereum',
+      ticker: 'ETH',
+      market: 'CRYPTO',
+      body_md: '# Ready',
+      audits: [],
+      structured: {
+        crypto: {
+          protocol: {
+            status: 'ready',
+            network: 'Ethereum',
+            product: 'smart contract settlement layer',
+            revenue_model: 'transaction fees',
+            competitive_position: 'leading developer ecosystem',
+            summary: 'L1 结算层需求仍是核心变量。',
+          },
+          tokenomics: {
+            status: 'ready',
+            supply_model: 'issuance minus burn',
+            utility: 'gas, staking, collateral',
+            unlock_schedule: 'no large unlock',
+            holder_concentration: 'medium',
+            summary: '费用销毁和质押参与率共同影响供需。',
+          },
+          onchain: {
+            status: 'insufficient_data',
+            tvl: null,
+            active_addresses: null,
+            exchange_netflow: null,
+            summary: '缺少链上 provider。',
+          },
+        },
+      },
+    })
+
+    const wrapper = mount(ResearchReportDetail, { props: { id: 'r1' } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('链上与代币经济')
+    expect(wrapper.text()).toContain('smart contract settlement layer')
+    expect(wrapper.text()).toContain('gas, staking, collateral')
+    expect(wrapper.text()).toContain('缺少链上 provider')
+  })
+
   it('shows 暂无 hints when structured data is absent', async () => {
     const wrapper = mount(ResearchReportDetail, { props: { id: 'r1' } })
     await flushPromises()

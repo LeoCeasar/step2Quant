@@ -48,6 +48,9 @@ class AISettings(BaseModel):
     min_heuristic_score: int = 5
     batch_mode: bool = True
     max_articles_per_run: int = 50
+    # Per-request read timeout (seconds). Research agents send large reasoning
+    # prompts that can take minutes; the old 60s default timed every agent out.
+    timeout: float = 300.0
 
 
 class Settings(BaseSettings):
@@ -88,6 +91,7 @@ class Settings(BaseSettings):
     ai_model: str = ""
     ai_min_heuristic_score: int | None = None
     ai_max_articles_per_run: int | None = None
+    ai_timeout: float | None = None
 
     collector: CollectorSettings = CollectorSettings()
     notifier: NotifierSettings = NotifierSettings()
@@ -123,6 +127,8 @@ def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
         settings.ai.min_heuristic_score = settings.ai_min_heuristic_score
     if settings.ai_max_articles_per_run is not None:
         settings.ai.max_articles_per_run = settings.ai_max_articles_per_run
+    if settings.ai_timeout is not None:
+        settings.ai.timeout = settings.ai_timeout
     # Build EmailSettings from env only when the minimum required fields are present.
     if settings.smtp_host and settings.smtp_from and settings.smtp_to:
         settings.email = EmailSettings(

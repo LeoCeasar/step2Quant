@@ -58,6 +58,20 @@ def test_price_move_report_includes_required_sections():
         assert section in markdown
 
 
+def test_crypto_asset_deep_dive_includes_required_sections():
+    markdown = render_report_template("crypto_asset_deep_dive", _context())
+
+    for section in [
+        "协议与产品",
+        "链上与代币经济",
+        "估值与相对指标",
+        "技术面与入场区间",
+        "催化剂时间表",
+        "风险矩阵与否决项",
+    ]:
+        assert section in markdown
+
+
 def test_missing_required_sections_create_audit_warnings():
     warnings = audit_required_sections("company_deep_dive", "# Title\n\n## 生意本质\n")
 

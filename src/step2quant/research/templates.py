@@ -61,6 +61,15 @@ REQUIRED_SECTIONS: dict[str, list[str]] = {
         "Thesis 状态",
         "下一次复核",
     ],
+    "crypto_asset_deep_dive": [
+        "协议与产品",
+        "链上与代币经济",
+        "估值与相对指标",
+        "技术面与入场区间",
+        "催化剂时间表",
+        "风险矩阵与否决项",
+        "发布前审计",
+    ],
 }
 
 TEMPLATE_NAMES: dict[str, str] = {
@@ -74,6 +83,7 @@ TEMPLATE_NAMES: dict[str, str] = {
     "quality_screen": "quality_screen.md.j2",
     "portfolio_review": "portfolio_review.md.j2",
     "thesis_tracker": "thesis_tracker.md.j2",
+    "crypto_asset_deep_dive": "crypto_asset_deep_dive.md.j2",
 }
 
 

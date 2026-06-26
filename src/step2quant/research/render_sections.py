@@ -129,3 +129,52 @@ def render_macro_policy_section(macro: dict | None) -> str:
         f"- 政策风险：{macro.get('policy_risk', '-')}\n"
         f"- 摘要：{macro.get('summary', '-')}"
     )
+
+
+def render_crypto_section(crypto: dict | None) -> str:
+    if not crypto:
+        return "暂无加密专项数据，需补充协议、代币经济和链上指标证据。"
+    protocol = crypto.get("protocol") or {}
+    tokenomics = crypto.get("tokenomics") or {}
+    onchain = crypto.get("onchain") or {}
+    return (
+        "### 协议基本面\n\n"
+        f"- 状态：{protocol.get('status', '-')}\n"
+        f"- 网络/协议：{protocol.get('network', '-')}\n"
+        f"- 产品定位：{protocol.get('product', '-')}\n"
+        f"- 收入模型：{protocol.get('revenue_model', '-')}\n"
+        f"- 竞争地位：{protocol.get('competitive_position', '-')}\n"
+        f"- 摘要：{protocol.get('summary', '-')}\n\n"
+        "### 代币经济\n\n"
+        f"- 状态：{tokenomics.get('status', '-')}\n"
+        f"- 供应模型：{tokenomics.get('supply_model', '-')}\n"
+        f"- 用途：{tokenomics.get('utility', '-')}\n"
+        f"- 解锁节奏：{tokenomics.get('unlock_schedule', '-')}\n"
+        f"- 持有人集中度：{tokenomics.get('holder_concentration', '-')}\n"
+        f"- 摘要：{tokenomics.get('summary', '-')}\n\n"
+        "### 链上资金流\n\n"
+        f"- 状态：{onchain.get('status', '-')}\n"
+        f"- TVL：{onchain.get('tvl', '-')}\n"
+        f"- 活跃地址：{onchain.get('active_addresses', '-')}\n"
+        f"- 协议收入：{onchain.get('protocol_revenue', '-')}\n"
+        f"- 交易所净流：{onchain.get('exchange_netflow', '-')}\n"
+        f"- 摘要：{onchain.get('summary', '-')}"
+    )
+
+
+def render_technical_section(technical: dict | None) -> str:
+    if not technical:
+        return "暂无技术面数据，需补充 OHLCV、均线、成交量和波动率指标。"
+    if technical.get("status") == "insufficient_data":
+        return technical.get("summary") or "技术面资料不足，不能给出入场区间或止损位。"
+    indicators = technical.get("indicators", [])
+    indicator_text = "；".join(str(item) for item in indicators) if indicators else "-"
+    return (
+        f"- 状态：{technical.get('status', '-')}\n"
+        f"- 趋势：{technical.get('trend', '-')}\n"
+        f"- 支撑位：{technical.get('support_level', '-')}\n"
+        f"- 压力位：{technical.get('resistance_level', '-')}\n"
+        f"- 止损位：{technical.get('stop_loss', '-')}\n"
+        f"- 指标：{indicator_text}\n"
+        f"- 摘要：{technical.get('summary', '-')}"
+    )

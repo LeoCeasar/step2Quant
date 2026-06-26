@@ -166,6 +166,140 @@ def test_pipeline_writes_catalyst_risk_and_macro_structured_sections(session):
     assert "宏观与政策环境" in result.body_md
 
 
+def test_pipeline_writes_technical_analysis_section(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "technical_analysis": {
+            "content_md": "t",
+            "technical_analysis": {
+                "status": "ready",
+                "trend": "uptrend",
+                "support_level": "95",
+                "resistance_level": "120",
+                "stop_loss": "90",
+                "summary": "价格站上均线，回撤到支撑区更有性价比。",
+            },
+        },
+    })
+
+    result = generate_report(session, report.id, ai_client=client)
+
+    technical = result.structured["technical_analysis"]
+    assert technical["trend"] == "uptrend"
+    assert technical["stop_loss"] == "90"
+    assert "技术面与入场区间" in result.body_md
+
+
+def test_crypto_asset_deep_dive_writes_crypto_structured_context(session):
+    report = repository.create_report(
+        session, report_type="crypto_asset_deep_dive", subject_name="Ethereum",
+        ticker="ETH", market="CRYPTO", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "crypto_protocol": {
+            "content_md": "p",
+            "crypto_protocol": {
+                "status": "ready",
+                "network": "Ethereum",
+                "product": "smart contract settlement layer",
+                "revenue_model": "transaction fees and MEV-adjacent activity",
+                "competitive_position": "leading developer ecosystem",
+                "summary": "L1 结算层需求仍是核心变量。",
+            },
+        },
+        "tokenomics": {
+            "content_md": "t",
+            "tokenomics": {
+                "status": "ready",
+                "supply_model": "issuance minus burn",
+                "utility": "gas, staking, collateral",
+                "unlock_schedule": "no large linear unlock disclosed",
+                "holder_concentration": "medium",
+                "summary": "费用销毁和质押参与率共同影响供需。",
+            },
+        },
+        "onchain_flow": {
+            "content_md": "o",
+            "onchain_flow": {
+                "status": "insufficient_data",
+                "tvl": None,
+                "active_addresses": None,
+                "exchange_netflow": None,
+                "summary": "缺少链上 provider，不能确认 TVL 和交易所净流。",
+            },
+        },
+    })
+
+    result = generate_report(session, report.id, ai_client=client)
+
+    crypto = result.structured["crypto"]
+    assert crypto["protocol"]["network"] == "Ethereum"
+    assert crypto["tokenomics"]["utility"] == "gas, staking, collateral"
+    assert crypto["onchain"]["status"] == "insufficient_data"
+    assert "链上与代币经济" in result.body_md
+    assert "Ethereum" in result.body_md
+
+
+def test_pipeline_prefers_brief_ohlcv_for_technical_analysis(session):
+    bars = [
+        {"date": f"2026-01-{(day % 28) + 1:02d}", "open": 80 + day,
+         "high": 81 + day, "low": 79 + day, "close": 80 + day, "volume": 1000 + day}
+        for day in range(60)
+    ]
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={"ohlcv": bars},
+    )
+    session.commit()
+
+    result = generate_report(session, report.id)
+
+    technical = result.structured["technical_analysis"]
+    assert technical["status"] == "ready"
+    assert technical["trend"] == "uptrend"
+    assert technical["support_level"] == "119.00"
+    assert technical["stop_loss"] == "115.43"
+
+
+def test_pipeline_uses_technical_provider_when_brief_ohlcv_absent(session):
+    class Provider:
+        def fetch_ohlcv(self, *, subject_name, ticker, market, limit=120):
+            return [
+                {"date": f"2026-01-{(day % 28) + 1:02d}", "open": 80 + day,
+                 "high": 81 + day, "low": 79 + day, "close": 80 + day,
+                 "volume": 1000 + day}
+                for day in range(60)
+            ]
+
+    from step2quant.research.pipeline import PipelineContext, run_pipeline
+    from step2quant.research.workflows import get_workflow
+
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    ctx = PipelineContext(
+        s=session,
+        report=report,
+        workflow=get_workflow("company_deep_dive"),
+        ai_client=FakeAIClient(),
+        providers=[],
+        now=datetime(2026, 1, 1, tzinfo=UTC),
+        technical_provider=Provider(),
+    )
+
+    run_pipeline(ctx)
+
+    assert report.structured["technical_analysis"]["status"] == "ready"
+    assert report.structured["technical_analysis"]["support_level"] == "119.00"
+
+
 def test_valuation_blocked_when_eps_missing(session):
     from step2quant.research.ai import FakeAIClient
     report = repository.create_report(

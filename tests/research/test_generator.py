@@ -144,8 +144,10 @@ def test_default_ai_client_is_real_when_configured(monkeypatch):
             model = "gpt-x"
             base_url = "https://api.example.com/v1"
             api_style = "chat_completions"
+            timeout = 300.0
 
     monkeypatch.setattr(generator, "load_settings", lambda: _Settings())
     client = generator._default_ai_client()
     assert isinstance(client, ResearchLLMClient)
     assert client.model == "gpt-x"
+    assert client.timeout == 300.0

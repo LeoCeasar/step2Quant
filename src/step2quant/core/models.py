@@ -123,9 +123,10 @@ class ResearchAgentOutput(Base):
     agent_key: Mapped[str] = mapped_column(String(64), nullable=False)
     role: Mapped[str] = mapped_column(String(64), nullable=False)
     source_project: Mapped[str] = mapped_column(String(64), nullable=False)
-    conclusion: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Real LLMs return prose here, not a short enum — must be Text to avoid overflow.
+    conclusion: Mapped[str | None] = mapped_column(Text, nullable=True)
     score: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    confidence: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
+    confidence: Mapped[str] = mapped_column(Text, default="medium", nullable=False)
     content_md: Mapped[str] = mapped_column(Text, nullable=False)
     structured: Mapped[dict] = mapped_column(JSONB, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(

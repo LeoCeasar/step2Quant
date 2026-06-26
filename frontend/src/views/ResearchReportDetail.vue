@@ -30,6 +30,8 @@ const valuation = computed(() => report.value?.structured?.valuation || null)
 const catalysts = computed(() => report.value?.structured?.catalysts || [])
 const riskMatrix = computed(() => report.value?.structured?.risk_matrix || [])
 const macroPolicy = computed(() => report.value?.structured?.macro_policy || null)
+const technicalAnalysis = computed(() => report.value?.structured?.technical_analysis || null)
+const crypto = computed(() => report.value?.structured?.crypto || null)
 
 function formatProbability(value) {
   if (value === undefined || value === null || value === '') return '-'
@@ -216,6 +218,46 @@ onMounted(loadReport)
         <p>{{ macroPolicy.summary || '-' }}</p>
       </div>
       <p v-else class="muted">暂无宏观与政策。</p>
+    </section>
+
+    <section class="panel">
+      <h2>技术面</h2>
+      <div v-if="technicalAnalysis" class="artifact">
+        <strong>{{ technicalAnalysis.status || '-' }} · {{ technicalAnalysis.trend || '-' }}</strong>
+        <p>支撑位：{{ technicalAnalysis.support_level || '-' }}</p>
+        <p>压力位：{{ technicalAnalysis.resistance_level || '-' }}</p>
+        <p>止损位：{{ technicalAnalysis.stop_loss || '-' }}</p>
+        <p>{{ technicalAnalysis.summary || '-' }}</p>
+      </div>
+      <p v-else class="muted">暂无技术面。</p>
+    </section>
+
+    <section class="panel">
+      <h2>链上与代币经济</h2>
+      <div v-if="crypto" class="artifact">
+        <h3>协议基本面</h3>
+        <strong>{{ crypto.protocol?.status || '-' }} · {{ crypto.protocol?.network || '-' }}</strong>
+        <p>产品定位：{{ crypto.protocol?.product || '-' }}</p>
+        <p>收入模型：{{ crypto.protocol?.revenue_model || '-' }}</p>
+        <p>竞争地位：{{ crypto.protocol?.competitive_position || '-' }}</p>
+        <p>{{ crypto.protocol?.summary || '-' }}</p>
+
+        <h3>代币经济</h3>
+        <strong>{{ crypto.tokenomics?.status || '-' }} · {{ crypto.tokenomics?.utility || '-' }}</strong>
+        <p>供应模型：{{ crypto.tokenomics?.supply_model || '-' }}</p>
+        <p>解锁节奏：{{ crypto.tokenomics?.unlock_schedule || '-' }}</p>
+        <p>持有人集中度：{{ crypto.tokenomics?.holder_concentration || '-' }}</p>
+        <p>{{ crypto.tokenomics?.summary || '-' }}</p>
+
+        <h3>链上资金流</h3>
+        <strong>{{ crypto.onchain?.status || '-' }}</strong>
+        <p>TVL：{{ crypto.onchain?.tvl || '-' }}</p>
+        <p>活跃地址：{{ crypto.onchain?.active_addresses || '-' }}</p>
+        <p>协议收入：{{ crypto.onchain?.protocol_revenue || '-' }}</p>
+        <p>交易所净流：{{ crypto.onchain?.exchange_netflow || '-' }}</p>
+        <p>{{ crypto.onchain?.summary || '-' }}</p>
+      </div>
+      <p v-else class="muted">暂无加密专项数据。</p>
     </section>
 
     <section class="panel">

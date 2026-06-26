@@ -48,6 +48,13 @@ AGENT_REGISTRY: dict[str, ResearchAgentSpec] = {
         source_project="ai-hedge-fund",
         mandate="分析最近新闻 tone、分析师预期变化、关注度、价格/成交量语境和拥挤叙事风险。",
     ),
+    "technical_analysis": ResearchAgentSpec(
+        key="technical_analysis",
+        role="specialist",
+        display_name="技术面分析师",
+        source_project="step2quant",
+        mandate="基于价格、成交量和技术指标判断入场区间、支撑压力和止损条件；缺少行情数据时必须标记资料不足。",
+    ),
     "catalyst_analyst": ResearchAgentSpec(
         key="catalyst_analyst",
         role="specialist",
@@ -61,6 +68,30 @@ AGENT_REGISTRY: dict[str, ResearchAgentSpec] = {
         display_name="宏观政策分析师",
         source_project="financial-services",
         mandate="分析利率、流动性、监管和产业政策对资产估值与催化剂节奏的影响。",
+    ),
+    "crypto_protocol": ResearchAgentSpec(
+        key="crypto_protocol",
+        role="specialist",
+        display_name="加密协议分析师",
+        source_project="financial-services",
+        mandate="分析协议定位、产品使用场景、收入模型、竞争格局和开发者/用户生态。",
+    ),
+    "tokenomics": ResearchAgentSpec(
+        key="tokenomics",
+        role="specialist",
+        display_name="代币经济分析师",
+        source_project="financial-services",
+        mandate="分析供应模型、代币用途、解锁节奏、质押/销毁机制和持有人集中度。",
+    ),
+    "onchain_flow": ResearchAgentSpec(
+        key="onchain_flow",
+        role="specialist",
+        display_name="链上资金流分析师",
+        source_project="step2quant",
+        mandate=(
+            "分析 TVL、活跃地址、交易所净流、协议收入和链上使用量；"
+            "缺少链上数据时必须标记资料不足。"
+        ),
     ),
     "management_quality": ResearchAgentSpec(
         key="management_quality",

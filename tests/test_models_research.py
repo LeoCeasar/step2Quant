@@ -80,3 +80,44 @@ def test_research_report_relationships(postgresql):
         assert loaded.evidence_items[0].metric_unit == "text"
         assert loaded.audits[0].status == "warn"
         assert loaded.exports[0].format == "md"
+
+
+def test_agent_output_accepts_long_conclusion_from_real_llm(postgresql):
+    # Real LLMs return prose in "conclusion", far longer than a short enum. The
+    # column must hold it instead of raising StringDataRightTruncation.
+    url = (
+        f"postgresql+psycopg://{postgresql.info.user}:@"
+        f"{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    )
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+
+    long_conclusion = "腾讯在2026年第一季度保持稳健增长，总收入达1965亿元人民币" * 5
+
+    with Session(engine) as session:
+        report = ResearchReport(
+            report_type="company_deep_dive",
+            subject_name="Tencent",
+            title="Tencent 投资研究报告",
+            status="generating",
+            brief={},
+        )
+        session.add(report)
+        session.flush()
+        session.add(
+            ResearchAgentOutput(
+                report_id=report.id,
+                agent_key="evidence_analyst",
+                role="specialist",
+                source_project="step2quant",
+                conclusion=long_conclusion,
+                score=85,
+                confidence="medium",
+                content_md="…",
+                structured={},
+            )
+        )
+        session.commit()
+
+        loaded = session.get(ResearchReport, report.id)
+        assert loaded.agent_outputs[0].conclusion == long_conclusion

@@ -41,9 +41,29 @@ def _extra_fields_instruction(agent_key: str) -> str:
             "impact, probability, evidence_ids) 和 risk_matrix(数组，每项含 risk, "
             "impact, probability, mitigation)。"
         )
+    if agent_key == "technical_analysis":
+        return (
+            "\n额外返回 technical_analysis 对象，含 status(ready|insufficient_data), "
+            "trend, support_level, resistance_level, stop_loss, indicators, summary。"
+        )
     if agent_key == "macro_policy":
         return (
             "\n额外返回 macro_policy 对象，含 rate_environment, liquidity, "
             "policy_risk, summary。"
+        )
+    if agent_key == "crypto_protocol":
+        return (
+            "\n额外返回 crypto_protocol 对象，含 status(ready|insufficient_data), "
+            "network, product, revenue_model, competitive_position, summary。"
+        )
+    if agent_key == "tokenomics":
+        return (
+            "\n额外返回 tokenomics 对象，含 status(ready|insufficient_data), "
+            "supply_model, utility, unlock_schedule, holder_concentration, summary。"
+        )
+    if agent_key == "onchain_flow":
+        return (
+            "\n额外返回 onchain_flow 对象，含 status(ready|insufficient_data), "
+            "tvl, active_addresses, protocol_revenue, exchange_netflow, summary。"
         )
     return ""

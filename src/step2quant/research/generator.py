@@ -16,6 +16,7 @@ from step2quant.research.providers.local_articles import LocalArticlesEvidencePr
 from step2quant.research.providers.tavily_search import TavilySearchClient
 from step2quant.research.providers.web_search import WebSearchEvidenceProvider
 from step2quant.research.repository import get_report
+from step2quant.research.technical import TechnicalBarsProvider
 from step2quant.research.workflows import get_workflow
 
 
@@ -43,8 +44,17 @@ def _default_ai_client() -> ResearchAIClient:
             model=ai.model,
             base_url=ai.base_url or "https://api.openai.com/v1",
             api_style=ai.api_style,
+            timeout=ai.timeout,
         )
     return FakeAIClient()
+
+
+def _default_technical_provider(report: ResearchReport) -> TechnicalBarsProvider | None:
+    settings = load_settings()
+    fmp_key = getattr(settings, "fmp_api_key", "")
+    if fmp_key and report.ticker:
+        return FMPMetricClient(api_key=fmp_key)
+    return None
 
 
 def generate_report(
@@ -54,6 +64,7 @@ def generate_report(
     user_notes: str | None = None,
     ai_client: ResearchAIClient | None = None,
     evidence_providers: list[EvidenceProvider] | None = None,
+    technical_provider: TechnicalBarsProvider | None = None,
     now: datetime | None = None,
     concurrent: bool = False,
     commit_progress: bool = False,
@@ -72,6 +83,7 @@ def generate_report(
         workflow=get_workflow(report.report_type),
         ai_client=ai_client or _default_ai_client(),
         providers=evidence_providers or _default_providers(report, s),
+        technical_provider=technical_provider or _default_technical_provider(report),
         now=now or datetime.now(UTC),
         user_notes=user_notes,
         concurrent=concurrent,

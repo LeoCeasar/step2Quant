@@ -95,12 +95,49 @@ class FakeAIClient:
                 {"risk": "监管或竞争压力超预期", "impact": "high", "probability": 0.35,
                  "mitigation": "跟踪监管公告、行业价格竞争和利润率变化"}
             ]
+        if agent.key == "technical_analysis":
+            base["technical_analysis"] = {
+                "status": "insufficient_data",
+                "trend": "unknown",
+                "support_level": None,
+                "resistance_level": None,
+                "stop_loss": None,
+                "indicators": [],
+                "summary": "缺少行情 OHLCV 数据，不能给出技术面入场区间或止损位。",
+            }
         if agent.key == "macro_policy":
             base["macro_policy"] = {
                 "rate_environment": "neutral",
                 "liquidity": "neutral",
                 "policy_risk": "medium",
                 "summary": "宏观与政策环境暂无明确单边信号，需跟踪利率、流动性和监管变化。",
+            }
+        if agent.key == "crypto_protocol":
+            base["crypto_protocol"] = {
+                "status": "insufficient_data",
+                "network": report_context.get("subject_name", ""),
+                "product": None,
+                "revenue_model": None,
+                "competitive_position": None,
+                "summary": "缺少协议收入、用户活跃和竞争格局证据，不能确认协议基本面。",
+            }
+        if agent.key == "tokenomics":
+            base["tokenomics"] = {
+                "status": "insufficient_data",
+                "supply_model": None,
+                "utility": None,
+                "unlock_schedule": None,
+                "holder_concentration": None,
+                "summary": "缺少供应、解锁、持有人集中度和代币用途证据，不能确认代币经济质量。",
+            }
+        if agent.key == "onchain_flow":
+            base["onchain_flow"] = {
+                "status": "insufficient_data",
+                "tvl": None,
+                "active_addresses": None,
+                "protocol_revenue": None,
+                "exchange_netflow": None,
+                "summary": "缺少链上数据源，不能确认 TVL、活跃地址、协议收入或交易所净流。",
             }
         return base
 
@@ -120,6 +157,7 @@ class ResearchLLMClient:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.api_style = api_style
+        self.timeout = timeout
         self._client = http_client or httpx.Client(timeout=timeout)
 
     def run_agent(

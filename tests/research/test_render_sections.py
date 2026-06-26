@@ -3,6 +3,7 @@ from step2quant.research.render_sections import (
     render_macro_policy_section,
     render_risk_matrix_section,
     render_sentiment_section,
+    render_technical_section,
     render_valuation_section,
 )
 
@@ -67,3 +68,17 @@ def test_render_macro_policy_section():
     })
     assert "easing" in md
     assert "降息周期" in md
+
+
+def test_render_technical_section():
+    md = render_technical_section({
+        "status": "ready",
+        "trend": "uptrend",
+        "support_level": "95",
+        "resistance_level": "120",
+        "stop_loss": "90",
+        "summary": "回撤到支撑区更有性价比。",
+    })
+    assert "uptrend" in md
+    assert "90" in md
+    assert "支撑区" in md

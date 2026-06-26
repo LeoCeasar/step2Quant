@@ -80,3 +80,61 @@ def test_fetch_metrics_skips_non_numeric_fields():
     names = {r.metric_name for r in records}
     assert "eps" in names
     assert "price" not in names
+
+
+def test_fetch_ohlcv_maps_historical_eod_rows_to_oldest_first_limit():
+    captured = {}
+
+    def handler(request):
+        captured["url"] = str(request.url)
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "symbol": "0700.HK",
+                    "date": "2026-01-03",
+                    "open": 103,
+                    "high": 104,
+                    "low": 102,
+                    "close": 103.5,
+                    "volume": 3000,
+                },
+                {
+                    "symbol": "0700.HK",
+                    "date": "2026-01-01",
+                    "open": 100,
+                    "high": 101,
+                    "low": 99,
+                    "close": 100.5,
+                    "volume": 1000,
+                },
+                {
+                    "symbol": "0700.HK",
+                    "date": "2026-01-02",
+                    "open": 102,
+                    "high": 103,
+                    "low": 101,
+                    "close": 102.5,
+                    "volume": 2000,
+                },
+            ],
+        )
+
+    rows = _client(handler).fetch_ohlcv(
+        subject_name="Tencent", ticker="0700", market="HK", limit=2
+    )
+
+    assert "/historical-price-eod/full" in captured["url"]
+    assert "symbol=0700.HK" in captured["url"]
+    assert "apikey=fmp-test" in captured["url"]
+    assert [row["date"] for row in rows] == ["2026-01-02", "2026-01-03"]
+    assert rows[0]["close"] == "102.5"
+
+
+def test_fetch_ohlcv_without_ticker_returns_empty():
+    def handler(request):  # pragma: no cover - should not be called
+        raise AssertionError("must not call FMP without a ticker")
+
+    assert _client(handler).fetch_ohlcv(
+        subject_name="Tencent", ticker=None, market="HK"
+    ) == []

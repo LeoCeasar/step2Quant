@@ -52,4 +52,26 @@ describe('ResearchWorkbench', () => {
       brief: {},
     })
   })
+
+  it('creates a crypto asset deep dive report', async () => {
+    const wrapper = mount(ResearchWorkbench, {
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } },
+    })
+    await flushPromises()
+
+    await wrapper.find('select[name="report_type"]').setValue('crypto_asset_deep_dive')
+    await wrapper.find('input[name="subject_name"]').setValue('Ethereum')
+    await wrapper.find('input[name="ticker"]').setValue('ETH')
+    await wrapper.find('input[name="market"]').setValue('CRYPTO')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.createResearchReport).toHaveBeenCalledWith({
+      report_type: 'crypto_asset_deep_dive',
+      subject_name: 'Ethereum',
+      ticker: 'ETH',
+      market: 'CRYPTO',
+      brief: {},
+    })
+  })
 })

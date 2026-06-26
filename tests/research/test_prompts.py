@@ -40,6 +40,34 @@ def test_macro_agent_prompt_requests_policy_fields():
     assert "policy_risk" in prompt
 
 
+def test_technical_agent_prompt_requests_entry_and_risk_fields():
+    prompt = _prompt("technical_analysis")
+    assert "technical_analysis" in prompt
+    assert "support_level" in prompt
+    assert "stop_loss" in prompt
+
+
+def test_crypto_protocol_prompt_requests_protocol_fields():
+    prompt = _prompt("crypto_protocol")
+    assert "crypto_protocol" in prompt
+    assert "revenue_model" in prompt
+    assert "competitive_position" in prompt
+
+
+def test_tokenomics_prompt_requests_supply_and_unlock_fields():
+    prompt = _prompt("tokenomics")
+    assert "tokenomics" in prompt
+    assert "supply_model" in prompt
+    assert "unlock_schedule" in prompt
+
+
+def test_onchain_flow_prompt_requests_onchain_fields():
+    prompt = _prompt("onchain_flow")
+    assert "onchain_flow" in prompt
+    assert "tvl" in prompt
+    assert "exchange_netflow" in prompt
+
+
 def test_plain_agent_prompt_omits_special_fields():
     prompt = _prompt("business_quality")
     assert "sentiment_evidence" not in prompt

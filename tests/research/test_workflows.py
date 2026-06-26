@@ -28,7 +28,20 @@ def test_all_report_types_are_available_as_workflow_options():
         "quality_screen",
         "portfolio_review",
         "thesis_tracker",
+        "crypto_asset_deep_dive",
     }
+
+
+def test_crypto_asset_workflow_uses_crypto_agents_template_and_audits():
+    workflow = get_workflow("crypto_asset_deep_dive")
+
+    assert workflow.template_key == "crypto_asset_deep_dive"
+    assert "crypto_market_data" in workflow.provider_capabilities
+    assert "onchain" in workflow.provider_capabilities
+    assert "crypto_protocol" in workflow.agent_keys
+    assert "tokenomics" in workflow.agent_keys
+    assert "onchain_flow" in workflow.agent_keys
+    assert "tokenomics_sources" in workflow.audit_checks
 
 
 def test_earnings_update_requires_reporting_period():

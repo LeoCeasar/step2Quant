@@ -23,6 +23,7 @@ def _hermetic_research_ai(monkeypatch):
 
     class _AiDisabledSettings:
         tavily_api_key = ""
+        fmp_api_key = ""
 
         class ai:
             enabled = False

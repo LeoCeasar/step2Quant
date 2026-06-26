@@ -41,6 +41,30 @@ def test_metric_records_normalize_into_evidence_candidates_with_metric_fields():
     assert evidence[0].url == "https://example.com/financials"
 
 
+def test_provider_warnings_are_plain_strings_for_audit_notes():
+    # A single-source metric triggers an "insufficient_sources" validation warning.
+    # The provider must expose warnings as strings (they become ResearchAudit.notes).
+    provider = FinancialMetricsProvider(
+        client=FakeMetricClient(
+            [
+                FinancialMetricRecord(
+                    metric_name="eps",
+                    metric_value="19.0",
+                    metric_unit="",
+                    source_url="https://example.com/q",
+                    source_title="FMP",
+                )
+            ]
+        )
+    )
+
+    provider.search(subject_name="Tencent", ticker="0700", market="HK")
+
+    assert provider.warnings
+    assert all(isinstance(w, str) for w in provider.warnings)
+    assert any("eps" in w for w in provider.warnings)
+
+
 def test_two_matching_metric_sources_pass_cross_validation():
     result = validate_metric_sources(
         [

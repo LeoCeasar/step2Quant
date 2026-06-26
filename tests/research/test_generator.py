@@ -91,6 +91,7 @@ def test_default_providers_local_only_without_tavily_key(session, monkeypatch):
 
     class _Settings:
         tavily_api_key = ""
+        fmp_api_key = ""
 
     monkeypatch.setattr(generator, "load_settings", lambda: _Settings())
     report = repository.create_report(
@@ -99,6 +100,38 @@ def test_default_providers_local_only_without_tavily_key(session, monkeypatch):
     )
     providers = generator._default_providers(report, session)
     assert not any(isinstance(p, WebSearchEvidenceProvider) for p in providers)
+
+
+def test_default_providers_includes_financial_metrics_when_fmp_key_and_ticker(session, monkeypatch):
+    from step2quant.research.providers.financial_metrics import FinancialMetricsProvider
+
+    class _Settings:
+        tavily_api_key = ""
+        fmp_api_key = "fmp-x"
+
+    monkeypatch.setattr(generator, "load_settings", lambda: _Settings())
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    providers = generator._default_providers(report, session)
+    assert any(isinstance(p, FinancialMetricsProvider) for p in providers)
+
+
+def test_default_providers_skips_financial_metrics_without_ticker(session, monkeypatch):
+    from step2quant.research.providers.financial_metrics import FinancialMetricsProvider
+
+    class _Settings:
+        tavily_api_key = ""
+        fmp_api_key = "fmp-x"
+
+    monkeypatch.setattr(generator, "load_settings", lambda: _Settings())
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Some Co",
+        ticker=None, market=None, title=None, brief={},
+    )
+    providers = generator._default_providers(report, session)
+    assert not any(isinstance(p, FinancialMetricsProvider) for p in providers)
 
 
 def test_default_ai_client_is_real_when_configured(monkeypatch):

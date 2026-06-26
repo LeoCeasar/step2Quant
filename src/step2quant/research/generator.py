@@ -10,6 +10,8 @@ from step2quant.core.models import ResearchReport
 from step2quant.research.ai import FakeAIClient, ResearchAIClient, ResearchLLMClient
 from step2quant.research.evidence import EvidenceProvider
 from step2quant.research.pipeline import PipelineContext, run_pipeline
+from step2quant.research.providers.financial_metrics import FinancialMetricsProvider
+from step2quant.research.providers.fmp import FMPMetricClient
 from step2quant.research.providers.local_articles import LocalArticlesEvidenceProvider
 from step2quant.research.providers.tavily_search import TavilySearchClient
 from step2quant.research.providers.web_search import WebSearchEvidenceProvider
@@ -19,10 +21,16 @@ from step2quant.research.workflows import get_workflow
 
 def _default_providers(report: ResearchReport, session: Session) -> list[EvidenceProvider]:
     providers: list[EvidenceProvider] = [LocalArticlesEvidenceProvider(session=session)]
-    tavily_key = getattr(load_settings(), "tavily_api_key", "")
+    settings = load_settings()
+    tavily_key = getattr(settings, "tavily_api_key", "")
     if tavily_key:
         providers.append(
             WebSearchEvidenceProvider(client=TavilySearchClient(api_key=tavily_key))
+        )
+    fmp_key = getattr(settings, "fmp_api_key", "")
+    if fmp_key and report.ticker:
+        providers.append(
+            FinancialMetricsProvider(client=FMPMetricClient(api_key=fmp_key))
         )
     return providers
 

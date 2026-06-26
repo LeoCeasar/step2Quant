@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     # Research evidence: Tavily web-search API key (enables external web search /
     # filings / IR providers when set). Empty = web search disabled.
     tavily_api_key: str = ""
+    # Research evidence: Financial Modeling Prep API key (enables external financial
+    # metrics provider when set, requires the report to have a ticker). Empty = off.
+    fmp_api_key: str = ""
     ai_base_url: str = ""
     ai_api_style: str = ""
     ai_enabled: bool | None = None

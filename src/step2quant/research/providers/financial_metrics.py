@@ -36,10 +36,19 @@ class FinancialMetricClient(Protocol):
         ...
 
 
+def _format_metric_warning(warning: dict[str, str]) -> str:
+    metric = warning.get("metric_name", "?")
+    reason = warning.get("reason", "unknown")
+    detail = ", ".join(
+        f"{k}={v}" for k, v in warning.items() if k not in {"metric_name", "reason"}
+    )
+    return f"财务指标[{metric}] {reason}" + (f" ({detail})" if detail else "")
+
+
 class FinancialMetricsProvider:
     def __init__(self, *, client: FinancialMetricClient) -> None:
         self.client = client
-        self.warnings: list[dict[str, str]] = []
+        self.warnings: list[str] = []
 
     def search(
         self,
@@ -53,7 +62,9 @@ class FinancialMetricsProvider:
             ticker=ticker,
             market=market,
         )
-        self.warnings = validate_metric_sources(records).warnings
+        self.warnings = [
+            _format_metric_warning(w) for w in validate_metric_sources(records).warnings
+        ]
         retrieved_at = datetime.now(UTC)
         return [
             EvidenceCandidate(

@@ -48,6 +48,20 @@ AGENT_REGISTRY: dict[str, ResearchAgentSpec] = {
         source_project="ai-hedge-fund",
         mandate="分析最近新闻 tone、分析师预期变化、关注度、价格/成交量语境和拥挤叙事风险。",
     ),
+    "catalyst_analyst": ResearchAgentSpec(
+        key="catalyst_analyst",
+        role="specialist",
+        display_name="催化剂与风险矩阵分析师",
+        source_project="financial-services",
+        mandate="整理未来3-12个月催化剂时间表，并用概率、影响和缓释条件结构化风险矩阵。",
+    ),
+    "macro_policy": ResearchAgentSpec(
+        key="macro_policy",
+        role="specialist",
+        display_name="宏观政策分析师",
+        source_project="financial-services",
+        mandate="分析利率、流动性、监管和产业政策对资产估值与催化剂节奏的影响。",
+    ),
     "management_quality": ResearchAgentSpec(
         key="management_quality",
         role="specialist",

@@ -31,7 +31,7 @@ def client(engine):
     from fastapi.testclient import TestClient
 
     from step2quant.knowledge import service as knowledge_service
-    from step2quant.web.api import create_app, get_session
+    from step2quant.web.api import create_app, get_engine, get_session
 
     seed_session = Session(engine)
     knowledge_service.seed_default_card_types(seed_session)
@@ -51,4 +51,5 @@ def client(engine):
 
     app = create_app()
     app.dependency_overrides[get_session] = _override
+    app.dependency_overrides[get_engine] = lambda: engine
     return TestClient(app)

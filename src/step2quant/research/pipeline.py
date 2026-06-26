@@ -37,6 +37,9 @@ from step2quant.research.quality_screen import (
     rank_quality_screen,
 )
 from step2quant.research.render_sections import (
+    render_catalyst_section,
+    render_macro_policy_section,
+    render_risk_matrix_section,
     render_sentiment_section,
     render_specialist_context,
     render_valuation_section,
@@ -58,6 +61,7 @@ from step2quant.research.valuation import (
     ScenarioValuation,
     build_reverse_dcf,
     calculate_three_scenario_valuation,
+    calculate_weighted_target,
     validate_comps,
 )
 from step2quant.research.workflows import ResearchWorkflow
@@ -203,6 +207,31 @@ def sentiment_stage(ctx: PipelineContext) -> None:
     ctx.report.structured["sentiment"] = sentiment_summary_to_dict(summary)
 
 
+def catalyst_stage(ctx: PipelineContext) -> None:
+    if "catalyst_analyst" not in ctx.workflow.agent_keys:
+        return
+    raw = ctx.upstream_outputs.get("catalyst_analyst", {})
+    catalysts = raw.get("catalysts", [])
+    risk_matrix = raw.get("risk_matrix", [])
+    if isinstance(catalysts, list):
+        ctx.report.structured["catalysts"] = [
+            item for item in catalysts if isinstance(item, dict)
+        ]
+    if isinstance(risk_matrix, list):
+        ctx.report.structured["risk_matrix"] = [
+            item for item in risk_matrix if isinstance(item, dict)
+        ]
+
+
+def macro_policy_stage(ctx: PipelineContext) -> None:
+    if "macro_policy" not in ctx.workflow.agent_keys:
+        return
+    raw = ctx.upstream_outputs.get("macro_policy", {})
+    macro_policy = raw.get("macro_policy")
+    if isinstance(macro_policy, dict):
+        ctx.report.structured["macro_policy"] = macro_policy
+
+
 def _decimal_or_none(value) -> Decimal | None:
     if value is None:
         return None
@@ -225,28 +254,58 @@ def _scenario_to_dict(scenario: ScenarioValuation) -> dict:
             "target_price": str(scenario.target_price)}
 
 
+def _scenario_probability(raw: dict) -> Decimal | None:
+    return _decimal_or_none(raw.get("probability"))
+
+
+def _scenario_with_probability(
+    scenario: ScenarioValuation, probabilities: list[Decimal], idx: int
+) -> dict:
+    row = _scenario_to_dict(scenario)
+    if idx < len(probabilities):
+        row["probability"] = str(probabilities[idx])
+    return row
+
+
 def valuation_stage(ctx: PipelineContext) -> None:
     if "financial_valuation" not in ctx.workflow.agent_keys:
         return
     raw = ctx.upstream_outputs.get("financial_valuation", {})
     eps = _decimal_or_none(raw.get("eps"))
+    current_price = _decimal_or_none(raw.get("current_price"))
     try:
+        raw_scenarios = raw.get("scenarios", [])
         assumptions = [
             ScenarioAssumption(
                 name=a["name"], growth_rate=_strict_decimal(a["growth_rate"]),
                 exit_pe=_strict_decimal(a["exit_pe"]), years=int(a["years"]),
             )
-            for a in raw.get("scenarios", [])
+            for a in raw_scenarios
         ]
     except (KeyError, ValueError, InvalidOperation, TypeError) as exc:
         ctx.warnings.append(f"估值情景解析失败: {exc}")
         return
 
     result = calculate_three_scenario_valuation(eps=eps, assumptions=assumptions)
+    probabilities = [_scenario_probability(a) for a in raw_scenarios]
+    weighted = calculate_weighted_target(
+        current_price=current_price,
+        scenarios=result.scenarios,
+        probabilities=probabilities,
+    )
     structured: dict = {
-        "status": result.status, "warnings": list(result.warnings),
-        "three_scenario": [_scenario_to_dict(s) for s in result.scenarios],
+        "status": result.status, "warnings": list(result.warnings) + weighted.warnings,
+        "three_scenario": [
+            _scenario_with_probability(scenario, weighted.normalized_probabilities, idx)
+            for idx, scenario in enumerate(result.scenarios)
+        ],
     }
+    if current_price is not None:
+        structured["current_price"] = str(current_price)
+    if weighted.weighted_target_price is not None:
+        structured["weighted_target_price"] = str(weighted.weighted_target_price)
+    if weighted.expected_upside_pct is not None:
+        structured["expected_upside_pct"] = str(weighted.expected_upside_pct)
 
     dcf = raw.get("reverse_dcf")
     if isinstance(dcf, dict):
@@ -509,6 +568,11 @@ def render_stage(ctx: PipelineContext) -> None:
         "agent_rows": agent_rows,
         "sentiment_section": render_sentiment_section(report.structured.get("sentiment")),
         "valuation_section": render_valuation_section(report.structured.get("valuation")),
+        "catalyst_section": render_catalyst_section(report.structured.get("catalysts")),
+        "risk_matrix_section": render_risk_matrix_section(report.structured.get("risk_matrix")),
+        "macro_policy_section": render_macro_policy_section(
+            report.structured.get("macro_policy")
+        ),
         **render_specialist_context(
             report.report_type, report.structured.get("specialist"),
             subject_name=report.subject_name,
@@ -526,6 +590,8 @@ def run_pipeline(ctx: PipelineContext) -> None:
     evidence_stage(ctx)
     agent_stage(ctx)
     sentiment_stage(ctx)
+    catalyst_stage(ctx)
+    macro_policy_stage(ctx)
     valuation_stage(ctx)
     specialist_stage(ctx)
     recommendation_stage(ctx)

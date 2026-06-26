@@ -71,16 +71,37 @@ class FakeAIClient:
                  "claim": "近期正面报道"}
             ]
         if agent.key == "financial_valuation":
+            base["current_price"] = "100.00"
             base["eps"] = "5.00"
             base["scenarios"] = [
-                {"name": "bear", "growth_rate": "0.05", "exit_pe": "10", "years": 3},
-                {"name": "base", "growth_rate": "0.10", "exit_pe": "15", "years": 3},
-                {"name": "bull", "growth_rate": "0.18", "exit_pe": "20", "years": 3},
+                {"name": "bear", "growth_rate": "0.05", "exit_pe": "10", "years": 3,
+                 "probability": "0.25"},
+                {"name": "base", "growth_rate": "0.10", "exit_pe": "15", "years": 3,
+                 "probability": "0.50"},
+                {"name": "bull", "growth_rate": "0.18", "exit_pe": "20", "years": 3,
+                 "probability": "0.25"},
             ]
             base["comps"] = [
                 {"name": "Peer A", "ticker": "AAA", "metric_name": "pe",
                  "metric_value": "14", "source_url": "https://example.com/peer-a"}
             ]
+        if agent.key == "catalyst_analyst":
+            base["catalysts"] = [
+                {"event": "下一次财报", "expected_date": "未来3-6个月",
+                 "direction": "positive", "impact": "medium", "probability": 0.5,
+                 "evidence_ids": []}
+            ]
+            base["risk_matrix"] = [
+                {"risk": "监管或竞争压力超预期", "impact": "high", "probability": 0.35,
+                 "mitigation": "跟踪监管公告、行业价格竞争和利润率变化"}
+            ]
+        if agent.key == "macro_policy":
+            base["macro_policy"] = {
+                "rate_environment": "neutral",
+                "liquidity": "neutral",
+                "policy_risk": "medium",
+                "summary": "宏观与政策环境暂无明确单边信号，需跟踪利率、流动性和监管变化。",
+            }
         return base
 
 

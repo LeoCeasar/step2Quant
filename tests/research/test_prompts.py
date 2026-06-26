@@ -22,6 +22,22 @@ def test_valuation_agent_prompt_requests_valuation_fields():
     assert "scenarios" in prompt
     assert "comps" in prompt
     assert "eps" in prompt
+    assert "current_price" in prompt
+    assert "probability" in prompt
+
+
+def test_catalyst_agent_prompt_requests_timeline_and_risk_matrix():
+    prompt = _prompt("catalyst_analyst")
+    assert "catalysts" in prompt
+    assert "expected_date" in prompt
+    assert "risk_matrix" in prompt
+
+
+def test_macro_agent_prompt_requests_policy_fields():
+    prompt = _prompt("macro_policy")
+    assert "macro_policy" in prompt
+    assert "rate_environment" in prompt
+    assert "policy_risk" in prompt
 
 
 def test_plain_agent_prompt_omits_special_fields():

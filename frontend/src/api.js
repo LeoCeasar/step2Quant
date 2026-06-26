@@ -51,6 +51,7 @@ export const api = {
   researchReports: (params = {}) => request(`/research/reports${query(params)}`),
   createResearchReport: (body) => request('/research/reports', { method: 'POST', body: JSON.stringify(body) }),
   getResearchReport: (id) => request(`/research/reports/${id}`),
+  getResearchReportStatus: (id) => request(`/research/reports/${id}/status`),
   generateResearchReport: (id, body = {}) => request(`/research/reports/${id}/generate`, { method: 'POST', body: JSON.stringify(body) }),
   createResearchExport: (id, format) => request(`/research/reports/${id}/exports/${format}`, { method: 'POST' }),
   researchExportUrl: (id, format) => `/api/research/reports/${id}/exports/${format}`,

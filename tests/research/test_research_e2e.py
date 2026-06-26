@@ -22,8 +22,13 @@ def test_full_company_deep_dive_api_happy_path(client):
 
     generated = client.post(f"/api/research/reports/{report_id}/generate", json={})
     assert generated.status_code == 200
-    assert generated.json()["status"] == "ready"
-    assert generated.json()["body_md"]
+    # Async: the request returns immediately as "generating". The TestClient runs the
+    # background task synchronously, so the report is finished by the next request.
+    assert generated.json()["status"] == "generating"
+
+    done = client.get(f"/api/research/reports/{report_id}").json()
+    assert done["status"] == "ready"
+    assert done["body_md"]
 
     exported = client.post(f"/api/research/reports/{report_id}/exports/docx")
     assert exported.status_code == 200
@@ -146,7 +151,8 @@ def test_all_report_types_generate(client, report_type, brief):
     report_id = created.json()["id"]
     generated = client.post(f"/api/research/reports/{report_id}/generate", json={})
     assert generated.status_code == 200, generated.text
-    body = generated.json()
+    assert generated.json()["status"] == "generating"
+    body = client.get(f"/api/research/reports/{report_id}").json()
     assert body["status"] == "ready"
     assert body["agent_outputs"]
 

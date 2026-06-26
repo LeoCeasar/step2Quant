@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api } from '@/api'
 import { renderMarkdown } from '@/markdown'
 
@@ -10,6 +10,10 @@ const error = ref('')
 const loading = ref(false)
 const exporting = ref('')
 const lastExportUrl = ref('')
+const progress = ref(null)
+let pollTimer = null
+
+const isGenerating = computed(() => report.value?.status === 'generating')
 
 const renderedBody = computed(() => (report.value?.body_md ? renderMarkdown(report.value.body_md) : ''))
 const hasAuditFail = computed(() => (report.value?.audits || []).some((audit) => audit.status === 'fail'))
@@ -23,6 +27,16 @@ const localContextEvidence = computed(() => (
 ).filter((item) => item.source_type === 'local_context'))
 const sentiment = computed(() => report.value?.structured?.sentiment || null)
 const valuation = computed(() => report.value?.structured?.valuation || null)
+const catalysts = computed(() => report.value?.structured?.catalysts || [])
+const riskMatrix = computed(() => report.value?.structured?.risk_matrix || [])
+const macroPolicy = computed(() => report.value?.structured?.macro_policy || null)
+
+function formatProbability(value) {
+  if (value === undefined || value === null || value === '') return '-'
+  const numeric = Number(value)
+  if (!Number.isFinite(numeric)) return String(value)
+  return `${numeric <= 1 ? Math.round(numeric * 100) : Math.round(numeric)}%`
+}
 
 async function loadReport() {
   report.value = await api.getResearchReport(props.id)
@@ -31,14 +45,47 @@ async function loadReport() {
 async function generateReport() {
   loading.value = true
   error.value = ''
+  progress.value = null
   try {
     report.value = await api.generateResearchReport(props.id, { user_notes: userNotes.value })
+    if (report.value?.status === 'generating') {
+      startPolling()
+    }
   } catch (err) {
     error.value = err.message
   } finally {
     loading.value = false
   }
 }
+
+async function pollStatus() {
+  try {
+    const status = await api.getResearchReportStatus(props.id)
+    progress.value = status
+    if (report.value) report.value.status = status.status
+    if (status.status === 'ready' || status.status === 'failed') {
+      stopPolling()
+      await loadReport()
+    }
+  } catch {
+    // transient error; keep polling
+  }
+}
+
+function startPolling() {
+  stopPolling()
+  pollStatus()
+  pollTimer = setInterval(pollStatus, 3000)
+}
+
+function stopPolling() {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+}
+
+onUnmounted(stopPolling)
 
 async function exportReport(format) {
   exporting.value = format
@@ -68,8 +115,8 @@ onMounted(loadReport)
         <p>状态：{{ report.status }} · 建议：{{ report.recommendation || '-' }} · 置信度：{{ report.confidence || '-' }}</p>
       </div>
       <div class="head-actions">
-        <button class="generate-button" :disabled="loading" @click="generateReport">
-          {{ loading ? '生成中...' : '生成报告' }}
+        <button class="generate-button" :disabled="loading || isGenerating" @click="generateReport">
+          {{ loading || isGenerating ? '生成中...' : '生成报告' }}
         </button>
         <p class="audit-status" :class="{ fail: hasAuditFail, warn: auditWarnings.length && !hasAuditFail }">
           审计状态：{{ hasAuditFail ? 'fail' : (auditWarnings.length ? 'warn' : 'pass') }}
@@ -84,6 +131,12 @@ onMounted(loadReport)
     </header>
 
     <textarea v-model="userNotes" placeholder="补充关注点，例如：重点看AI投入、回购、监管风险。" />
+    <p v-if="isGenerating" class="generating-progress">
+      生成中…
+      <template v-if="progress">已完成 {{ progress.completed }}/{{ progress.total }}<span
+        v-if="progress.running && progress.running.length"> · 正在跑：{{ progress.running.join('、') }}</span></template>
+      <template v-else>正在排队…</template>
+    </p>
     <p v-if="error" class="error">{{ error }}</p>
     <p v-if="lastExportUrl" class="download-link">
       导出已生成：<a :href="lastExportUrl">下载文件</a>
@@ -136,19 +189,51 @@ onMounted(loadReport)
       <h2>估值</h2>
       <div v-if="valuation" class="artifact">
         <strong>状态：{{ valuation.status }}</strong>
+        <p v-if="valuation.weighted_target_price">概率加权目标价：{{ valuation.weighted_target_price }}</p>
+        <p v-if="valuation.expected_upside_pct">期望涨幅：{{ valuation.expected_upside_pct }}%</p>
         <table v-if="valuation.three_scenario && valuation.three_scenario.length" class="scenario-table">
           <thead>
-            <tr><th>情景</th><th>目标价</th></tr>
+            <tr><th>情景</th><th>目标价</th><th>概率</th></tr>
           </thead>
           <tbody>
             <tr v-for="(row, i) in valuation.three_scenario" :key="i">
-              <td>{{ row.label }}</td>
-              <td>{{ row.price }}</td>
+              <td>{{ row.name || row.label }}</td>
+              <td>{{ row.target_price || row.price }}</td>
+              <td>{{ formatProbability(row.probability) }}</td>
             </tr>
           </tbody>
         </table>
       </div>
       <p v-else class="muted">暂无估值。</p>
+    </section>
+
+    <section class="panel">
+      <h2>宏观与政策</h2>
+      <div v-if="macroPolicy" class="artifact">
+        <strong>{{ macroPolicy.policy_risk || '-' }}</strong>
+        <p>利率环境：{{ macroPolicy.rate_environment || '-' }}</p>
+        <p>流动性：{{ macroPolicy.liquidity || '-' }}</p>
+        <p>{{ macroPolicy.summary || '-' }}</p>
+      </div>
+      <p v-else class="muted">暂无宏观与政策。</p>
+    </section>
+
+    <section class="panel">
+      <h2>催化剂时间表</h2>
+      <article v-for="(item, i) in catalysts" :key="i" class="artifact">
+        <strong>{{ item.event || '-' }}</strong>
+        <p>{{ item.expected_date || '-' }} · {{ item.direction || '-' }} · {{ item.impact || '-' }} · {{ formatProbability(item.probability) }}</p>
+      </article>
+      <p v-if="!catalysts.length" class="muted">暂无催化剂。</p>
+    </section>
+
+    <section class="panel">
+      <h2>风险矩阵</h2>
+      <article v-for="(item, i) in riskMatrix" :key="i" class="artifact">
+        <strong>{{ item.risk || '-' }}</strong>
+        <p>{{ item.impact || '-' }} · {{ formatProbability(item.probability) }} · {{ item.mitigation || '-' }}</p>
+      </article>
+      <p v-if="!riskMatrix.length" class="muted">暂无风险矩阵。</p>
     </section>
 
     <section class="panel">

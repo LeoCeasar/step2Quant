@@ -31,6 +31,14 @@ class ValuationResult:
 
 
 @dataclass(frozen=True)
+class WeightedTargetResult:
+    weighted_target_price: Decimal | None
+    expected_upside_pct: Decimal | None
+    normalized_probabilities: list[Decimal]
+    warnings: list[str]
+
+
+@dataclass(frozen=True)
 class ComparablePeer:
     name: str
     ticker: str
@@ -64,6 +72,38 @@ def calculate_three_scenario_valuation(
             )
         )
     return ValuationResult(status="ready", warnings=[], scenarios=scenarios)
+
+
+def calculate_weighted_target(
+    *,
+    current_price: Decimal | None,
+    scenarios: list[ScenarioValuation],
+    probabilities: list[Decimal | None],
+) -> WeightedTargetResult:
+    warnings: list[str] = []
+    if not scenarios:
+        return WeightedTargetResult(None, None, [], warnings)
+    if len(probabilities) != len(scenarios) or any(p is None for p in probabilities):
+        return WeightedTargetResult(None, None, [], warnings)
+
+    normalized = [p for p in probabilities if p is not None]
+    total_probability = sum(normalized, Decimal("0"))
+    if total_probability <= 0:
+        return WeightedTargetResult(None, None, [], ["scenario probabilities must be positive"])
+    if total_probability != Decimal("1"):
+        warnings.append("scenario probabilities normalized to 1")
+        normalized = [p / total_probability for p in normalized]
+
+    weighted_target = sum(
+        scenario.target_price * probability
+        for scenario, probability in zip(scenarios, normalized, strict=True)
+    ).quantize(Decimal("0.01"))
+    expected_upside = None
+    if current_price is not None and current_price > 0:
+        expected_upside = (
+            ((weighted_target / current_price) - Decimal("1")) * Decimal("100")
+        ).quantize(Decimal("0.01"))
+    return WeightedTargetResult(weighted_target, expected_upside, normalized, warnings)
 
 
 def build_reverse_dcf(

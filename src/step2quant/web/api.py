@@ -7,9 +7,10 @@ from datetime import date
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,10 +20,11 @@ from step2quant.core.models import Article
 from step2quant.knowledge import repository as repo
 from step2quant.knowledge import service
 from step2quant.knowledge.errors import ConflictError, NotFoundError, ValidationError
-from step2quant.research import generator as research_generator
 from step2quant.research import repository as research_repo
 from step2quant.research.exporter import export_report
+from step2quant.research.progress import compute_report_progress
 from step2quant.web import repository as feed_repo
+from step2quant.web.research_tasks import run_report_generation
 from step2quant.web.schemas import (
     ArticleAnalysisOut,
     ArticleLinkCreate,
@@ -78,6 +80,12 @@ def get_session() -> Iterator[Session]:
         raise
     finally:
         s.close()
+
+
+def get_engine() -> Engine:
+    # Overridable dependency so background generation uses the same engine as the
+    # request (the test suite overrides this to point at the pytest database).
+    return _get_engine()
 
 
 knowledge = APIRouter(prefix="/api", tags=["knowledge"])
@@ -344,13 +352,31 @@ def get_research_report(report_id: UUID, s: Session = Depends(get_session)):
 def generate_research_report(
     report_id: UUID,
     payload: ResearchReportGenerate,
+    background_tasks: BackgroundTasks,
     s: Session = Depends(get_session),
+    engine: Engine = Depends(get_engine),
 ):
-    if research_repo.get_report(s, report_id) is None:
+    # Generation runs the real LLM across many agents (minutes), so kick it off in
+    # the background and return immediately with status "generating". The client
+    # polls GET /reports/{id}/status for progress and the finished report.
+    report = research_repo.get_report(s, report_id)
+    if report is None:
         raise HTTPException(status_code=404, detail="research report not found")
-    report = research_generator.generate_report(s, report_id, user_notes=payload.user_notes)
-    s.flush()
+    report.status = "generating"
+    report.error = None
+    s.commit()
+    background_tasks.add_task(
+        run_report_generation, engine, report_id, payload.user_notes
+    )
     return research_repo.get_report(s, report.id)
+
+
+@research.get("/reports/{report_id}/status")
+def get_research_report_status(report_id: UUID, s: Session = Depends(get_session)) -> dict:
+    report = research_repo.get_report(s, report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="research report not found")
+    return compute_report_progress(report)
 
 
 @research.post("/reports/{report_id}/exports/{format}", response_model=ResearchReportDetail)

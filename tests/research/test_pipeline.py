@@ -97,6 +97,75 @@ def test_valuation_stage_populates_structured(session):
     assert valuation["comps"][0]["source_url"].startswith("https://")
 
 
+def test_valuation_stage_calculates_probability_weighted_upside(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "financial_valuation": {
+            "content_md": "v",
+            "eps": "5.00",
+            "current_price": "100",
+            "scenarios": [
+                {"name": "bear", "growth_rate": "0", "exit_pe": "10", "years": 1,
+                 "probability": "0.2"},
+                {"name": "base", "growth_rate": "0", "exit_pe": "20", "years": 1,
+                 "probability": "0.5"},
+                {"name": "bull", "growth_rate": "0", "exit_pe": "30", "years": 1,
+                 "probability": "0.3"},
+            ],
+        }
+    })
+
+    result = generate_report(session, report.id, ai_client=client)
+
+    valuation = result.structured["valuation"]
+    assert valuation["weighted_target_price"] == "105.00"
+    assert valuation["expected_upside_pct"] == "5.00"
+    assert valuation["three_scenario"][1]["probability"] == "0.5"
+
+
+def test_pipeline_writes_catalyst_risk_and_macro_structured_sections(session):
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    session.commit()
+    client = FakeAIClient(responses={
+        "catalyst_analyst": {
+            "content_md": "c",
+            "catalysts": [
+                {"event": "Q2 earnings", "expected_date": "2026-08",
+                 "direction": "positive", "impact": "high", "probability": 0.6,
+                 "evidence_ids": []}
+            ],
+            "risk_matrix": [
+                {"risk": "regulatory pressure", "impact": "high", "probability": 0.4,
+                 "mitigation": "track policy updates"}
+            ],
+        },
+        "macro_policy": {
+            "content_md": "m",
+            "macro_policy": {
+                "rate_environment": "easing",
+                "liquidity": "improving",
+                "policy_risk": "medium",
+                "summary": "降息周期改善风险偏好。",
+            },
+        },
+    })
+
+    result = generate_report(session, report.id, ai_client=client)
+
+    assert result.structured["catalysts"][0]["event"] == "Q2 earnings"
+    assert result.structured["risk_matrix"][0]["risk"] == "regulatory pressure"
+    assert result.structured["macro_policy"]["rate_environment"] == "easing"
+    assert "催化剂时间表" in result.body_md
+    assert "宏观与政策环境" in result.body_md
+
+
 def test_valuation_blocked_when_eps_missing(session):
     from step2quant.research.ai import FakeAIClient
     report = repository.create_report(

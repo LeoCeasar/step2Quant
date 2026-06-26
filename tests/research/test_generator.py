@@ -49,7 +49,9 @@ def test_generate_report_creates_agent_outputs_audit_and_markdown(session):
     assert generated.status == "ready"
     assert generated.recommendation in {"buy", "watch", "avoid", "insufficient_data"}
     assert "## 一句话结论" in generated.body_md
-    assert "## 市场情绪与催化剂" in generated.body_md
+    assert "## 市场情绪" in generated.body_md
+    assert "## 催化剂时间表" in generated.body_md
+    assert "## 风险矩阵与否决项" in generated.body_md
     assert "## 多 Agent 分歧表" in generated.body_md
     assert generated.evidence_items
     assert generated.agent_outputs

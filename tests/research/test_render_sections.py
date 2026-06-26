@@ -1,4 +1,7 @@
 from step2quant.research.render_sections import (
+    render_catalyst_section,
+    render_macro_policy_section,
+    render_risk_matrix_section,
     render_sentiment_section,
     render_valuation_section,
 )
@@ -24,3 +27,43 @@ def test_render_valuation_section_three_scenarios():
         "comps": [], "warnings": [],
     })
     assert "bull" in md and "160.00" in md
+
+
+def test_render_valuation_section_expected_upside():
+    md = render_valuation_section({
+        "status": "ready",
+        "current_price": "100",
+        "weighted_target_price": "115.00",
+        "expected_upside_pct": "15.00",
+        "three_scenario": [
+            {"name": "base", "target_eps": "5.00", "target_price": "100.00",
+             "probability": "0.5"}
+        ],
+        "comps": [],
+    })
+    assert "概率加权目标价" in md
+    assert "15.00%" in md
+
+
+def test_render_catalyst_and_risk_sections():
+    catalyst_md = render_catalyst_section([
+        {"event": "Q2 earnings", "expected_date": "2026-08", "direction": "positive",
+         "impact": "high", "probability": 0.6}
+    ])
+    risk_md = render_risk_matrix_section([
+        {"risk": "regulatory pressure", "impact": "high", "probability": 0.4,
+         "mitigation": "track policy updates"}
+    ])
+    assert "Q2 earnings" in catalyst_md
+    assert "regulatory pressure" in risk_md
+
+
+def test_render_macro_policy_section():
+    md = render_macro_policy_section({
+        "rate_environment": "easing",
+        "liquidity": "improving",
+        "policy_risk": "medium",
+        "summary": "降息周期改善风险偏好。",
+    })
+    assert "easing" in md
+    assert "降息周期" in md

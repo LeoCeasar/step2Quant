@@ -10,7 +10,7 @@ def build_agent_prompt(
     evidence_context: list[dict],
     upstream_outputs: dict[str, dict],
 ) -> str:
-    return (
+    base = (
         f"Agent: {agent.display_name}\n"
         f"Mandate: {agent.mandate}\n"
         f"Report: {report_context}\n"
@@ -19,3 +19,20 @@ def build_agent_prompt(
         "Return JSON with conclusion, score, confidence, claims, risks, "
         "missing_data, and content_md."
     )
+    return base + _extra_fields_instruction(agent.key)
+
+
+def _extra_fields_instruction(agent_key: str) -> str:
+    if agent_key == "market_sentiment":
+        return (
+            "\n额外返回 sentiment_evidence: 一个数组，每项含 source_type, title, "
+            "tone(positive|neutral|negative), score(-1..1 的数值), "
+            "observed_at(ISO8601 含时区), claim。"
+        )
+    if agent_key == "financial_valuation":
+        return (
+            "\n额外返回 eps(字符串数值)、scenarios(数组，每项含 name, growth_rate, "
+            "exit_pe, years)、comps(数组，每项含 name, ticker, metric_name, "
+            "metric_value, source_url)。"
+        )
+    return ""

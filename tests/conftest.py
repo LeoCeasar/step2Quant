@@ -22,6 +22,8 @@ def _hermetic_research_ai(monkeypatch):
     from step2quant.research import generator
 
     class _AiDisabledSettings:
+        tavily_api_key = ""
+
         class ai:
             enabled = False
             api_key = ""

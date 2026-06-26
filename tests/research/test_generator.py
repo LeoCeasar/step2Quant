@@ -69,6 +69,38 @@ def test_default_ai_client_is_fake_when_ai_disabled(monkeypatch):
     assert isinstance(generator._default_ai_client(), FakeAIClient)
 
 
+def test_default_providers_includes_web_search_when_tavily_key_set(session, monkeypatch):
+    from step2quant.research.providers.local_articles import LocalArticlesEvidenceProvider
+    from step2quant.research.providers.web_search import WebSearchEvidenceProvider
+
+    class _Settings:
+        tavily_api_key = "tvly-x"
+
+    monkeypatch.setattr(generator, "load_settings", lambda: _Settings())
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    providers = generator._default_providers(report, session)
+    assert any(isinstance(p, LocalArticlesEvidenceProvider) for p in providers)
+    assert any(isinstance(p, WebSearchEvidenceProvider) for p in providers)
+
+
+def test_default_providers_local_only_without_tavily_key(session, monkeypatch):
+    from step2quant.research.providers.web_search import WebSearchEvidenceProvider
+
+    class _Settings:
+        tavily_api_key = ""
+
+    monkeypatch.setattr(generator, "load_settings", lambda: _Settings())
+    report = repository.create_report(
+        session, report_type="company_deep_dive", subject_name="Tencent",
+        ticker="0700", market="HK", title=None, brief={},
+    )
+    providers = generator._default_providers(report, session)
+    assert not any(isinstance(p, WebSearchEvidenceProvider) for p in providers)
+
+
 def test_default_ai_client_is_real_when_configured(monkeypatch):
     class _Settings:
         class ai:

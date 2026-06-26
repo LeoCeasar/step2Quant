@@ -11,12 +11,20 @@ from step2quant.research.ai import FakeAIClient, ResearchAIClient, ResearchLLMCl
 from step2quant.research.evidence import EvidenceProvider
 from step2quant.research.pipeline import PipelineContext, run_pipeline
 from step2quant.research.providers.local_articles import LocalArticlesEvidenceProvider
+from step2quant.research.providers.tavily_search import TavilySearchClient
+from step2quant.research.providers.web_search import WebSearchEvidenceProvider
 from step2quant.research.repository import get_report
 from step2quant.research.workflows import get_workflow
 
 
 def _default_providers(report: ResearchReport, session: Session) -> list[EvidenceProvider]:
-    return [LocalArticlesEvidenceProvider(session=session)]
+    providers: list[EvidenceProvider] = [LocalArticlesEvidenceProvider(session=session)]
+    tavily_key = getattr(load_settings(), "tavily_api_key", "")
+    if tavily_key:
+        providers.append(
+            WebSearchEvidenceProvider(client=TavilySearchClient(api_key=tavily_key))
+        )
+    return providers
 
 
 def _default_ai_client() -> ResearchAIClient:

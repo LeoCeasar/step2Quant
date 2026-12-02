@@ -8,6 +8,8 @@
 
 **Tech Stack:** Python 3.12+, SQLAlchemy 2, Alembic/Postgres JSONB, FastAPI, Pydantic, Click CLI, pytest, httpx, BeautifulSoup/lxml where needed, Vue 3 + Vite + Vitest, Markdown rendering via existing `frontend/src/markdown.js`, DOCX export via `python-docx`, PPT export via `python-pptx`.
 
+**Test Plan:** See `docs/plans/2026-06-25-research-workbench-test-plan.md` for functional boundaries, non-goals, test levels, and the full test case matrix.
+
 ---
 
 ## Product Brainstorm
@@ -1439,6 +1441,223 @@ git commit -m "feat(research): expose research report API"
 
 ---
 
+### Task 7A: Add Markdown, DOCX, And PPT Export Service
+
+**Files:**
+- Modify: `pyproject.toml`
+- Create: `src/step2quant/research/exporter.py`
+- Modify: `src/step2quant/web/api.py`
+- Test: `tests/research/test_exporter.py`
+- Test: `tests/web/test_research_export_api.py`
+
+**Behavior:**
+- Markdown is the canonical report body.
+- `md` export writes the existing Markdown to disk.
+- `docx` export creates a readable Word document from report headings/paragraphs/tables in a simple first version.
+- `pptx` export creates a concise slide deck outline: title, conclusion, key evidence, agent disagreement, risks, audit.
+- UI should download artifacts through API endpoints; generated files are recorded in `research_exports`.
+
+**Step 1: Add dependencies**
+
+In `pyproject.toml`:
+
+```toml
+"python-docx>=1.1",
+"python-pptx>=0.6.23",
+```
+
+**Step 2: Write failing exporter test**
+
+Create `tests/research/test_exporter.py`:
+
+```python
+from pathlib import Path
+
+from step2quant.research import repository
+from step2quant.research.exporter import export_report
+from step2quant.research.generator import generate_report
+
+
+def test_export_report_writes_md_docx_and_pptx(session, tmp_path):
+    report = repository.create_report(
+        session,
+        report_type="company_deep_dive",
+        subject_name="Tencent",
+        ticker="0700",
+        market="HK",
+        title=None,
+        brief={},
+    )
+    session.commit()
+    report = generate_report(session, report.id)
+    session.commit()
+
+    md = export_report(session, report.id, "md", output_dir=tmp_path)
+    docx = export_report(session, report.id, "docx", output_dir=tmp_path)
+    pptx = export_report(session, report.id, "pptx", output_dir=tmp_path)
+    session.commit()
+
+    assert Path(md.file_path).suffix == ".md"
+    assert Path(docx.file_path).suffix == ".docx"
+    assert Path(pptx.file_path).suffix == ".pptx"
+    assert Path(md.file_path).exists()
+    assert Path(docx.file_path).exists()
+    assert Path(pptx.file_path).exists()
+```
+
+**Step 3: Verify RED**
+
+Run:
+
+```bash
+.venv/bin/pytest tests/research/test_exporter.py -q
+```
+
+Expected: FAIL because `exporter.py` does not exist.
+
+**Step 4: Implement exporter**
+
+Create `src/step2quant/research/exporter.py`:
+
+```python
+from __future__ import annotations
+
+from pathlib import Path
+from uuid import UUID
+
+from docx import Document
+from pptx import Presentation
+from pptx.util import Inches
+from sqlalchemy.orm import Session
+
+from step2quant.core.models import ResearchExport
+from step2quant.research.repository import get_report
+
+
+def _safe_name(value: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in value).strip("_")
+
+
+def export_report(
+    s: Session,
+    report_id: UUID,
+    format: str,
+    *,
+    output_dir: Path,
+) -> ResearchExport:
+    report = get_report(s, report_id)
+    if report is None:
+        raise ValueError(f"report not found: {report_id}")
+    if not report.body_md:
+        raise ValueError("report has no Markdown body")
+    if format not in {"md", "docx", "pptx"}:
+        raise ValueError(f"unsupported export format: {format}")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / f"{_safe_name(report.title)}.{format}"
+
+    if format == "md":
+        path.write_text(report.body_md, encoding="utf-8")
+    elif format == "docx":
+        doc = Document()
+        for line in report.body_md.splitlines():
+            if line.startswith("# "):
+                doc.add_heading(line[2:].strip(), level=1)
+            elif line.startswith("## "):
+                doc.add_heading(line[3:].strip(), level=2)
+            elif line.strip() and not line.startswith("|"):
+                doc.add_paragraph(line.strip())
+        doc.save(path)
+    else:
+        deck = Presentation()
+        title_slide = deck.slides.add_slide(deck.slide_layouts[0])
+        title_slide.shapes.title.text = report.title
+        title_slide.placeholders[1].text = f"{report.subject_name} · {report.ticker or '-'} · {report.market or '-'}"
+        for heading in ["一句话结论", "证据台账", "市场情绪", "多 Agent 分歧", "风险与否决项"]:
+            slide = deck.slides.add_slide(deck.slide_layouts[1])
+            slide.shapes.title.text = heading
+            slide.placeholders[1].text = "详见 Markdown 正文。"
+        deck.save(path)
+
+    existing = next((item for item in report.exports if item.format == format), None)
+    if existing is not None:
+        existing.file_path = str(path)
+        return existing
+    export = ResearchExport(report_id=report.id, format=format, file_path=str(path))
+    s.add(export)
+    return export
+```
+
+**Step 5: Add export API**
+
+In `src/step2quant/web/api.py` import:
+
+```python
+from step2quant.research.exporter import export_report
+```
+
+Add endpoint:
+
+```python
+@research.post("/reports/{report_id}/exports/{format}", response_model=ResearchReportDetail)
+def create_research_export(report_id: UUID, format: str, s: Session = Depends(get_session)):
+    output_dir = Path("tmp/research_exports")
+    try:
+        export_report(s, report_id, format, output_dir=output_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    s.flush()
+    report = research_repo.get_report(s, report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="research report not found")
+    return report
+
+
+@research.get("/reports/{report_id}/exports/{format}")
+def download_research_export(report_id: UUID, format: str, s: Session = Depends(get_session)):
+    report = research_repo.get_report(s, report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="research report not found")
+    export = next((item for item in report.exports if item.format == format), None)
+    if export is None:
+        raise HTTPException(status_code=404, detail="export not found")
+    return FileResponse(export.file_path, filename=Path(export.file_path).name)
+```
+
+**Step 6: Write API test**
+
+Create `tests/web/test_research_export_api.py`:
+
+```python
+def test_create_export_after_generating_report(client):
+    created = client.post("/api/research/reports", json={"subject_name": "Tencent"}).json()
+    client.post(f"/api/research/reports/{created['id']}/generate", json={})
+
+    exported = client.post(f"/api/research/reports/{created['id']}/exports/md")
+
+    assert exported.status_code == 200, exported.text
+    assert exported.json()["exports"][0]["format"] == "md"
+```
+
+**Step 7: Verify GREEN**
+
+Run:
+
+```bash
+.venv/bin/pytest tests/research/test_exporter.py tests/web/test_research_export_api.py -q
+```
+
+Expected: PASS.
+
+**Step 8: Commit**
+
+```bash
+git add pyproject.toml src/step2quant/research/exporter.py src/step2quant/web/api.py tests/research/test_exporter.py tests/web/test_research_export_api.py
+git commit -m "feat(research): add report exports"
+```
+
+---
+
 ### Task 8: Add Research CLI
 
 **Files:**
@@ -1582,6 +1801,7 @@ describe('research api wrapper', () => {
 
     await api.createResearchReport({ subject_name: 'Tencent' })
     await api.generateResearchReport('r1', { user_notes: '关注AI' })
+    await api.createResearchExport('r1', 'docx')
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -1591,6 +1811,11 @@ describe('research api wrapper', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       '/api/research/reports/r1/generate',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      '/api/research/reports/r1/exports/docx',
       expect.objectContaining({ method: 'POST' }),
     )
 
@@ -1618,6 +1843,8 @@ Modify `frontend/src/api.js`:
   createResearchReport: (body) => request('/research/reports', { method: 'POST', body: JSON.stringify(body) }),
   getResearchReport: (id) => request(`/research/reports/${id}`),
   generateResearchReport: (id, body = {}) => request(`/research/reports/${id}/generate`, { method: 'POST', body: JSON.stringify(body) }),
+  createResearchExport: (id, format) => request(`/research/reports/${id}/exports/${format}`, { method: 'POST' }),
+  researchExportUrl: (id, format) => `/api/research/reports/${id}/exports/${format}`,
 ```
 
 **Step 4: Verify GREEN**
@@ -1782,7 +2009,7 @@ onMounted(loadReports)
     <header class="page-head">
       <div>
         <h1>投研工作台</h1>
-        <p>生成可审计的中文投研报告：本地证据、多 Agent 分歧、最终 Markdown 报告。</p>
+        <p>生成可审计的中文投研报告：外部证据、市场情绪、多 Agent 分歧、最终 Markdown 报告。</p>
       </div>
     </header>
 
@@ -1862,6 +2089,8 @@ vi.mock('@/api', () => ({
   api: {
     getResearchReport: vi.fn(),
     generateResearchReport: vi.fn(),
+    createResearchExport: vi.fn(),
+    researchExportUrl: vi.fn(),
   },
 }))
 
@@ -1893,7 +2122,10 @@ beforeEach(() => {
     agent_outputs: [{ id: 'a1', agent_key: 'buffett_persona', content_md: '好公司。' }],
     evidence_items: [{ id: 'e1', title: 'Annual report', claim: '收入增长。' }],
     audits: [{ id: 'u1', status: 'warn', notes: '缺财务模型。' }],
+    exports: [{ id: 'x1', format: 'docx', file_path: 'tmp/tencent.docx' }],
   })
+  api.createResearchExport.mockResolvedValue({ ...report, exports: [{ id: 'x1', format: 'docx' }] })
+  api.researchExportUrl.mockImplementation((id, format) => `/api/research/reports/${id}/exports/${format}`)
 })
 
 describe('ResearchReportDetail', () => {
@@ -1909,6 +2141,11 @@ describe('ResearchReportDetail', () => {
     expect(wrapper.text()).toContain('buffett_persona')
     expect(wrapper.text()).toContain('Annual report')
     expect(wrapper.text()).toContain('缺财务模型')
+
+    await wrapper.find('.export-docx').trigger('click')
+    await flushPromises()
+
+    expect(api.createResearchExport).toHaveBeenCalledWith('r1', 'docx')
   })
 })
 ```
@@ -1946,6 +2183,7 @@ const report = ref(null)
 const userNotes = ref('')
 const error = ref('')
 const loading = ref(false)
+const exporting = ref('')
 
 const renderedBody = computed(() => report.value?.body_md ? renderMarkdown(report.value.body_md) : '')
 
@@ -1965,6 +2203,19 @@ async function generateReport() {
   }
 }
 
+async function exportReport(format) {
+  exporting.value = format
+  error.value = ''
+  try {
+    report.value = await api.createResearchExport(props.id, format)
+    window.location.href = api.researchExportUrl(props.id, format)
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    exporting.value = ''
+  }
+}
+
 onMounted(loadReport)
 </script>
 
@@ -1979,6 +2230,11 @@ onMounted(loadReport)
       <button class="generate-button" :disabled="loading" @click="generateReport">
         {{ loading ? '生成中...' : '生成报告' }}
       </button>
+      <div class="export-actions">
+        <button class="export-md" :disabled="!report.body_md || exporting" @click="exportReport('md')">导出 Markdown</button>
+        <button class="export-docx" :disabled="!report.body_md || exporting" @click="exportReport('docx')">导出 DOCX</button>
+        <button class="export-pptx" :disabled="!report.body_md || exporting" @click="exportReport('pptx')">导出 PPT</button>
+      </div>
     </header>
 
     <textarea v-model="userNotes" placeholder="补充关注点，例如：重点看AI投入、回购、监管风险。" />
@@ -2021,7 +2277,10 @@ onMounted(loadReport)
 .detail-head { display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; margin-bottom: 16px; }
 .detail-head h1 { margin: 0 0 8px; font-size: 28px; }
 .detail-head p { margin: 4px 0; color: #4b5563; }
-.generate-button { padding: 10px 14px; border: 0; border-radius: 6px; background: #1f2937; color: white; cursor: pointer; }
+.generate-button,
+.export-actions button { padding: 10px 14px; border: 0; border-radius: 6px; background: #1f2937; color: white; cursor: pointer; }
+.export-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 10px; }
+.export-actions button { background: #374151; }
 textarea { width: 100%; min-height: 84px; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; margin-bottom: 16px; }
 .panel { border-top: 1px solid #e5e7eb; padding: 18px 0; }
 .panel h2 { margin: 0 0 12px; font-size: 20px; }
@@ -2064,21 +2323,22 @@ Add under Web console:
 ```markdown
 ## Research Workbench
 
-The research workbench generates auditable Chinese investment research reports from local
-step2Quant evidence. It combines:
+The research workbench generates auditable Chinese investment research reports from
+fresh external evidence. Local step2Quant articles/signals/knowledge cards can be
+included as context, but they are not authoritative report evidence. It combines:
 
 - ai-berkshire-style Chinese value-investing report structure
 - ai-hedge-fund-style investor persona viewpoints
 - financial-services-style source citation and audit discipline
 
-Run the API and frontend, then open `/research`.
+Run the API and frontend, then open `/research`. Generate Markdown first, then use the report detail export buttons for DOCX or PPT.
 
 ```bash
 uv run python -m step2quant.web
 cd frontend && npm run dev
 ```
 
-MVP output is Markdown. DOCX/PPT/Excel exports and external data-provider integrations are future phases.
+MVP output is Markdown with DOCX/PPT export buttons. Excel modeling and paid data-provider integrations are future phases.
 ```
 
 **Step 2: Run backend tests**
@@ -2120,56 +2380,875 @@ git commit -m "docs: document research workbench"
 
 ---
 
-## Follow-On Phases
+## Complete Product Boundary
 
-### Phase 2: Real AI Agent Execution
+### In Scope
 
-Replace deterministic MVP output with an AI client protocol similar to `step2quant.signals.ai`. Each agent receives:
+| Area | Required Capability | Notes |
+|---|---|---|
+| Report workspace | Create/list/read/generate reports | First-class page inside the existing web console. |
+| External evidence | Search/provider layer for filings, IR pages, financial data, news, and sentiment | Local `step2Quant` data is context only. |
+| Evidence ledger | Store URL, title, source type, published/filing date, retrieval timestamp, claim, metric fields, confidence | Every report claim should be traceable. |
+| Agent system | Specialist agents, investor persona agents, synthesis writer, audit agent | Structured JSON + Markdown per agent. |
+| Market sentiment | Independent sentiment agent and report section | Short-lived lens, not a replacement for fundamentals. |
+| Markdown report | Canonical generated report body | Stored in `research_reports.body_md`. |
+| Export | Markdown, DOCX, PPT download buttons | Store artifact metadata in `research_exports`. |
+| Valuation | Three-scenario valuation, reverse DCF, comparable multiples | Must cite metric sources. |
+| Report types | Company deep dive, earnings update, industry funnel, IC memo, quick price-move report | Implement after the deep-dive foundation. |
+| Audit | Evidence coverage, citation quality, missing data, contradiction, recommendation consistency | Audit can block export/publish later. |
+| Test plan | Dedicated test document with boundaries and test cases | See `docs/plans/2026-06-25-research-workbench-test-plan.md`. |
 
-- report brief
-- evidence candidates
-- agent mandate
-- required JSON schema
+### Out Of Scope
 
-Each agent returns:
+| Area | Reason |
+|---|---|
+| Trading execution | User asked for research reports only. |
+| Backtesting | Explicitly excluded. |
+| Real portfolio order sizing | Belongs to trading/risk module, not research report generation. |
+| Paid data-provider dependency as hard requirement | The architecture should support FactSet/CapIQ/Daloopa-like providers later, but MVP must run without them. |
+| Fully automated investment advice | Reports are research drafts and must show assumptions, gaps, and audit warnings. |
+| Local articles as authoritative evidence | They are context, not report-grade proof. |
 
-- `conclusion`
-- `score`
-- `confidence`
-- `claims`
-- `risks`
-- `missing_data`
-- `content_md`
+---
 
-### Phase 3: Financial Model Layer
+## Complete Roadmap
 
-Add valuation modules inspired by `financial-services`:
+The initial Tasks 1-12 build the foundation: schema, API, deterministic generator, basic evidence interface, UI, and exports. The following tasks extend that foundation until the platform covers the three reference projects' report-relevant capabilities.
 
-- comparable companies table
-- reverse DCF assumptions
-- three-scenario valuation
-- financial metric evidence rows with source/date/unit
+### Task 13: Add Provider Configuration And Source Type Registry
 
-No valuation number should appear in a final report unless stored in `research_evidence` with source metadata.
+**Files:**
+- Create: `config/research_sources.yaml`
+- Create: `src/step2quant/research/source_registry.py`
+- Test: `tests/research/test_source_registry.py`
 
-### Phase 4: Report Types
+**Behavior:**
+- Define evidence source types: `official_filing`, `investor_relations`, `financial_data`, `news_search`, `sentiment_news`, `analyst_headline`, `local_context`.
+- Define provider capabilities without hard-coding providers into the generator.
+- Allow providers to be enabled/disabled per environment.
 
-Add:
+**Test Cases:**
+- Loading default registry returns all required source types.
+- Unknown source type raises a validation error.
+- Disabled provider is not selected for a run.
+- Sentiment providers are discoverable separately from financial-data providers.
 
-- earnings update
-- industry funnel
-- investment committee memo
-- quick price-move report
+**Verification:**
 
-### Phase 5: Export And Publishing
+```bash
+.venv/bin/pytest tests/research/test_source_registry.py -q
+```
 
-Add:
+**Commit:**
 
-- Markdown download
-- DOCX export
-- PPT outline export
-- report versioning
-- audit gate before publish/export
+```bash
+git add config/research_sources.yaml src/step2quant/research/source_registry.py tests/research/test_source_registry.py
+git commit -m "feat(research): add evidence source registry"
+```
+
+---
+
+### Task 14: Add Real Web Search Provider Interface
+
+**Files:**
+- Create: `src/step2quant/research/providers/__init__.py`
+- Create: `src/step2quant/research/providers/web_search.py`
+- Test: `tests/research/providers/test_web_search.py`
+
+**Behavior:**
+- Build query plans with current year/date anchors.
+- Return normalized evidence candidates from search results.
+- Do not scrape or quote full copyrighted articles; store URL/title/snippet/claim only.
+- Support provider injection so tests use fake HTTP/search clients.
+
+**Test Cases:**
+- Query includes subject, ticker, market, report type, and current year.
+- Search results become `EvidenceCandidate` rows with retrieval timestamp.
+- Empty search results do not fail report generation; they produce audit warnings.
+- Provider timeout is captured as a warning, not a crash.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/providers/test_web_search.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/providers tests/research/providers/test_web_search.py
+git commit -m "feat(research): add web search evidence provider"
+```
+
+---
+
+### Task 15: Add Filings And Investor Relations Providers
+
+**Files:**
+- Create: `src/step2quant/research/providers/filings.py`
+- Create: `src/step2quant/research/providers/investor_relations.py`
+- Test: `tests/research/providers/test_filings.py`
+- Test: `tests/research/providers/test_investor_relations.py`
+
+**Behavior:**
+- Search and normalize official filing/IR URLs.
+- Extract document metadata: document title, filing/release date, source type, URL.
+- For MVP, rely on search/URL metadata and optional user-provided URLs; full PDF extraction is later.
+
+**Test Cases:**
+- SEC/HKEX/IR-style result URLs map to source type `official_filing` or `investor_relations`.
+- Filing date is parsed when present.
+- Missing filing date leaves `published_at=None` and creates audit warning later.
+- Duplicate URLs are deduplicated.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/providers/test_filings.py tests/research/providers/test_investor_relations.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/providers/filings.py src/step2quant/research/providers/investor_relations.py tests/research/providers/test_filings.py tests/research/providers/test_investor_relations.py
+git commit -m "feat(research): add filings and IR evidence providers"
+```
+
+---
+
+### Task 16: Add Financial Metrics Evidence Provider
+
+**Files:**
+- Create: `src/step2quant/research/providers/financial_metrics.py`
+- Test: `tests/research/providers/test_financial_metrics.py`
+
+**Behavior:**
+- Normalize financial metrics into evidence rows: revenue, net income, FCF, cash, debt, shares, market cap, PE, PS, EV/Sales.
+- Store `metric_name`, `metric_value`, `metric_unit`, source URL, and confidence.
+- Cross-source validation is not optional for key metrics; if fewer than two sources exist, audit must warn.
+
+**Test Cases:**
+- Metric records normalize into `EvidenceCandidate` with metric fields.
+- Two matching metric sources pass cross-validation.
+- Two materially different values produce a warning payload.
+- Market cap can be represented as a manually verified metric: price × shares.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/providers/test_financial_metrics.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/providers/financial_metrics.py tests/research/providers/test_financial_metrics.py
+git commit -m "feat(research): add financial metrics evidence provider"
+```
+
+---
+
+### Task 17: Add Sentiment Provider And Sentiment Agent
+
+**Files:**
+- Create: `src/step2quant/research/sentiment.py`
+- Modify: `src/step2quant/research/agents.py`
+- Test: `tests/research/test_sentiment.py`
+
+**Behavior:**
+- Aggregate short-lived sentiment evidence from news tone, analyst headlines, attention proxies, and price/volume context when available.
+- Output `sentiment_label`, `score`, `drivers`, `contradictions`, `window_start`, `window_end`, and `expires_at`.
+- Sentiment must be displayed separately from long-term recommendation.
+
+**Test Cases:**
+- Positive and negative evidence produce a net sentiment label.
+- Conflicting evidence records contradictions.
+- Sentiment expires after configured window.
+- Final recommendation is not upgraded solely because sentiment is positive.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_sentiment.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/sentiment.py src/step2quant/research/agents.py tests/research/test_sentiment.py
+git commit -m "feat(research): add market sentiment analysis"
+```
+
+---
+
+### Task 18: Add Real LLM Agent Runner
+
+**Files:**
+- Create: `src/step2quant/research/ai.py`
+- Create: `src/step2quant/research/prompts.py`
+- Modify: `src/step2quant/research/generator.py`
+- Test: `tests/research/test_ai_runner.py`
+
+**Behavior:**
+- Replace placeholder deterministic agent text with a provider-compatible structured AI client.
+- Keep deterministic fake client for tests.
+- Each agent must return structured JSON plus `content_md`.
+- Invalid JSON fails that agent with a recoverable warning and does not destroy existing report.
+
+**Agent Output Contract:**
+
+```json
+{
+  "conclusion": "buy|watch|avoid|insufficient_data",
+  "score": 1,
+  "confidence": "low|medium|high",
+  "claims": [{"claim": "...", "evidence_ids": ["..."]}],
+  "risks": ["..."],
+  "missing_data": ["..."],
+  "content_md": "..."
+}
+```
+
+**Test Cases:**
+- Fake AI client output is persisted to `research_agent_outputs`.
+- Malformed AI output creates failed agent output and audit warning.
+- Agent cannot cite evidence IDs that do not exist.
+- Synthesis agent can read prior agent outputs.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_ai_runner.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/ai.py src/step2quant/research/prompts.py src/step2quant/research/generator.py tests/research/test_ai_runner.py
+git commit -m "feat(research): add structured AI agent runner"
+```
+
+---
+
+### Task 19: Add Valuation Engine
+
+**Files:**
+- Create: `src/step2quant/research/valuation.py`
+- Modify: `src/step2quant/research/generator.py`
+- Test: `tests/research/test_valuation.py`
+
+**Behavior:**
+- Add three-scenario valuation inspired by `ai-berkshire`.
+- Add reverse DCF assumption table inspired by `financial-services`.
+- Add comps table support for peer multiples.
+- No valuation output can be generated without metric evidence.
+
+**Test Cases:**
+- Three-scenario valuation computes target EPS and target price from EPS, growth, PE, years.
+- Missing EPS blocks valuation and emits missing-data warning.
+- Reverse DCF stores implied growth/discount assumptions as structured report data.
+- Comps table rejects peer rows without source URL.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_valuation.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/valuation.py src/step2quant/research/generator.py tests/research/test_valuation.py
+git commit -m "feat(research): add valuation engine"
+```
+
+---
+
+### Task 20: Add Report Template System
+
+**Files:**
+- Create: `src/step2quant/research/templates.py`
+- Create: `src/step2quant/research/templates/company_deep_dive.md.j2`
+- Create: `src/step2quant/research/templates/earnings_update.md.j2`
+- Create: `src/step2quant/research/templates/industry_funnel.md.j2`
+- Create: `src/step2quant/research/templates/ic_memo.md.j2`
+- Create: `src/step2quant/research/templates/price_move.md.j2`
+- Test: `tests/research/test_templates.py`
+
+**Behavior:**
+- Move Markdown assembly out of raw f-strings into templates.
+- Each report type has a required section list.
+- Missing required sections cause audit warnings.
+
+**Test Cases:**
+- Company deep dive includes business, moat, financials, valuation, sentiment, risk, agent disagreement, audit.
+- Earnings update includes beat/miss, guidance, estimate changes, sentiment, thesis impact.
+- Industry funnel includes market map, candidate universe, screen table, top picks, reject reasons.
+- IC memo includes decision request, bull/bear, valuation, key assumptions, kill criteria.
+- Price-move report includes what happened, evidence, sentiment, fundamental impact, action framework.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_templates.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/templates.py src/step2quant/research/templates tests/research/test_templates.py
+git commit -m "feat(research): add report templates"
+```
+
+---
+
+### Task 21: Add Report Type Workflows
+
+**Files:**
+- Create: `src/step2quant/research/workflows.py`
+- Modify: `src/step2quant/research/generator.py`
+- Modify: `src/step2quant/web/schemas.py`
+- Test: `tests/research/test_workflows.py`
+- Test: `tests/web/test_research_report_types.py`
+
+**Behavior:**
+- Implement workflow presets for:
+  - `company_deep_dive`
+  - `earnings_update`
+  - `industry_funnel`
+  - `ic_memo`
+  - `price_move`
+- Each workflow selects report template, provider query plan, agent roster, and audit checks.
+
+**Test Cases:**
+- Creating each report type validates required brief fields.
+- Earnings update requires reporting period.
+- Industry funnel requires industry/theme.
+- IC memo requires decision under review.
+- Price-move report requires event/date or price move context.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_workflows.py tests/web/test_research_report_types.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/workflows.py src/step2quant/research/generator.py src/step2quant/web/schemas.py tests/research/test_workflows.py tests/web/test_research_report_types.py
+git commit -m "feat(research): add report type workflows"
+```
+
+---
+
+### Task 22: Add Full Audit Gate
+
+**Files:**
+- Create: `src/step2quant/research/audit.py`
+- Modify: `src/step2quant/research/generator.py`
+- Modify: `src/step2quant/research/exporter.py`
+- Test: `tests/research/test_audit.py`
+
+**Behavior:**
+- Audit checks:
+  - evidence count by source type
+  - required official evidence present
+  - financial metric cross-source coverage
+  - every agent claim cites evidence or is marked assumption
+  - sentiment window not expired
+  - recommendation consistent with confidence and missing-data severity
+  - export blocked when audit status is `fail`
+
+**Test Cases:**
+- Report without official evidence gets `warn`.
+- Report with fabricated/uncited metric gets `fail`.
+- Positive sentiment cannot override failed valuation evidence.
+- Export is blocked when audit is `fail`.
+- Export is allowed when audit is `warn` but file includes warning block.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_audit.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/audit.py src/step2quant/research/generator.py src/step2quant/research/exporter.py tests/research/test_audit.py
+git commit -m "feat(research): add report audit gate"
+```
+
+---
+
+### Task 23: Improve DOCX/PPT Templates
+
+**Files:**
+- Modify: `src/step2quant/research/exporter.py`
+- Create: `src/step2quant/research/export_templates.py`
+- Test: `tests/research/test_export_templates.py`
+
+**Behavior:**
+- DOCX has title page, table of contents placeholder, headings, tables, evidence appendix, audit appendix.
+- PPT has 8-12 slides for deep dive and 4-6 slides for quick reports.
+- Exports preserve warning blocks.
+
+**Test Cases:**
+- DOCX contains report title and audit warning.
+- PPT contains title slide, conclusion slide, evidence slide, sentiment slide, risk slide.
+- Unsupported report type export raises clear error.
+- Re-export replaces prior artifact for same format.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_export_templates.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/exporter.py src/step2quant/research/export_templates.py tests/research/test_export_templates.py
+git commit -m "feat(research): improve report export templates"
+```
+
+---
+
+### Task 24: Add Frontend Workflow And Evidence Controls
+
+**Files:**
+- Modify: `frontend/src/views/ResearchWorkbench.vue`
+- Modify: `frontend/src/views/ResearchReportDetail.vue`
+- Modify: `frontend/src/api.js`
+- Test: `frontend/src/__tests__/research-workflow-ui.test.js`
+
+**Behavior:**
+- Report creation form exposes report type and required brief fields.
+- Detail page shows evidence by source type.
+- Detail page shows sentiment separately.
+- Detail page shows audit status before export buttons.
+- Export buttons disabled when audit status is `fail`.
+
+**Test Cases:**
+- Selecting `earnings_update` shows period field.
+- Generated report displays external evidence, local context separately, and sentiment.
+- Audit `fail` disables DOCX/PPT export.
+- Audit `warn` allows export and shows warning.
+
+**Verification:**
+
+```bash
+cd frontend && npm test -- research-workflow-ui.test.js
+```
+
+**Commit:**
+
+```bash
+git add frontend/src/views/ResearchWorkbench.vue frontend/src/views/ResearchReportDetail.vue frontend/src/api.js frontend/src/__tests__/research-workflow-ui.test.js
+git commit -m "feat(research): add workflow and evidence UI"
+```
+
+---
+
+### Task 25: Add End-To-End Research API Tests
+
+**Files:**
+- Create: `tests/research/test_research_e2e.py`
+- Modify: `tests/conftest.py` only if needed
+
+**Behavior:**
+- Exercise report creation, external evidence collection with fake providers, AI agent fake outputs, audit, Markdown generation, DOCX/PPT exports, and API reads in one backend flow.
+
+**Test Cases:**
+- Full company deep-dive happy path.
+- Evidence provider failure path.
+- AI agent malformed output path.
+- Audit fail blocks export path.
+- Multiple report types can coexist.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_research_e2e.py -q
+```
+
+**Commit:**
+
+```bash
+git add tests/research/test_research_e2e.py
+git commit -m "test(research): add end-to-end research report coverage"
+```
+
+---
+
+### Task 26: Add Research Test Plan Documentation
+
+**Files:**
+- Create: `docs/plans/2026-06-25-research-workbench-test-plan.md`
+- Modify: `README.md`
+
+**Behavior:**
+- The test document must describe function boundaries, non-goals, test levels, and concrete test cases.
+- README links to the implementation plan and test plan.
+
+**Verification:**
+
+```bash
+test -f docs/plans/2026-06-25-research-workbench-test-plan.md
+rg "Functional Boundary|Test Case Matrix|Out Of Scope" docs/plans/2026-06-25-research-workbench-test-plan.md
+```
+
+**Commit:**
+
+```bash
+git add docs/plans/2026-06-25-research-workbench-test-plan.md README.md
+git commit -m "docs(research): add research workbench test plan"
+```
+
+---
+
+### Task 27: Add Management Deep Dive Workflow
+
+**Files:**
+- Create: `src/step2quant/research/workflows_management.py`
+- Create: `src/step2quant/research/templates/management_deep_dive.md.j2`
+- Modify: `src/step2quant/research/workflows.py`
+- Modify: `src/step2quant/research/agents.py`
+- Test: `tests/research/test_management_deep_dive.py`
+
+**Borrowed From:**
+- `ai-berkshire/skills/management-deep-dive.md`
+- `financial-services` source-citation discipline
+- `ai-hedge-fund` persona-style management/capital allocation judgment
+
+**Behavior:**
+- Add report type `management_deep_dive`.
+- Research founder/CEO/CFO/board background, incentives, ownership, capital allocation, major decisions, communication style, succession risk, governance risk.
+- Required external evidence: official proxy/annual report/filing, management bio source, earnings call or shareholder letter, at least one independent news/profile source.
+- Output a standalone management report and a reusable management section for company deep dives.
+
+**Test Cases:**
+- Missing manager name still works for company-level management report.
+- Missing official governance evidence creates audit warning.
+- Insider ownership and compensation claims require evidence IDs.
+- Capital allocation score is not allowed without historical decision evidence.
+- Succession risk section is always present.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_management_deep_dive.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/workflows_management.py src/step2quant/research/templates/management_deep_dive.md.j2 src/step2quant/research/workflows.py src/step2quant/research/agents.py tests/research/test_management_deep_dive.py
+git commit -m "feat(research): add management deep dive workflow"
+```
+
+---
+
+### Task 28: Add Private Company Research Workflow
+
+**Files:**
+- Create: `src/step2quant/research/workflows_private_company.py`
+- Create: `src/step2quant/research/templates/private_company_research.md.j2`
+- Modify: `src/step2quant/research/workflows.py`
+- Test: `tests/research/test_private_company_research.py`
+
+**Borrowed From:**
+- `ai-berkshire/skills/private-company-research.md`
+- `financial-services` private-equity diligence workflow
+
+**Behavior:**
+- Add report type `private_company_research`.
+- Handle information scarcity explicitly: label facts, estimates, inferred ranges, and unknowns.
+- Use first-principles questions: customer, willingness to pay, substitutes, retention, moat, distribution, unit economics if available.
+- Use comparable public companies and transaction/news references for rough valuation ranges.
+
+**Test Cases:**
+- Private company report can be generated without ticker.
+- Missing financials does not fail report; it produces `insufficient_data` or `watch` with low confidence.
+- Inferred TAM/revenue/valuation must be marked as assumption.
+- Comparable company evidence must include source URLs.
+- Report includes an information-richness grade.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_private_company_research.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/workflows_private_company.py src/step2quant/research/templates/private_company_research.md.j2 src/step2quant/research/workflows.py tests/research/test_private_company_research.py
+git commit -m "feat(research): add private company research workflow"
+```
+
+---
+
+### Task 29: Add Quality Screen And Checklist Workflow
+
+**Files:**
+- Create: `src/step2quant/research/quality_screen.py`
+- Create: `src/step2quant/research/templates/quality_screen.md.j2`
+- Modify: `src/step2quant/research/workflows.py`
+- Test: `tests/research/test_quality_screen.py`
+
+**Borrowed From:**
+- `ai-berkshire/skills/quality-screen.md`
+- `ai-berkshire/skills/investment-checklist.md`
+
+**Behavior:**
+- Add report type `quality_screen`.
+- Support one company or a list of companies.
+- Implement hard filters: profitability, ROE/ROIC, debt, FCF, dilution, governance, cyclicality, valuation sanity.
+- Implement Buffett-style checklist output with pass/fail/gray.
+- Reject/gray results must include reason and missing data.
+
+**Test Cases:**
+- Company with missing FCF evidence gets gray, not pass.
+- Red-flag governance evidence creates hard fail.
+- Multi-company screen returns ranked table.
+- Checklist rows require evidence or assumption labels.
+- Output can feed candidates into company deep-dive workflow.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_quality_screen.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/quality_screen.py src/step2quant/research/templates/quality_screen.md.j2 src/step2quant/research/workflows.py tests/research/test_quality_screen.py
+git commit -m "feat(research): add quality screen workflow"
+```
+
+---
+
+### Task 30: Add Portfolio Review And Thesis Tracker Reports
+
+**Files:**
+- Create: `src/step2quant/research/portfolio_reports.py`
+- Create: `src/step2quant/research/templates/portfolio_review.md.j2`
+- Create: `src/step2quant/research/templates/thesis_tracker.md.j2`
+- Modify: `src/step2quant/research/workflows.py`
+- Test: `tests/research/test_portfolio_reports.py`
+
+**Borrowed From:**
+- `ai-berkshire/skills/portfolio-review.md`
+- `ai-berkshire/skills/thesis-tracker.md`
+
+**Behavior:**
+- Add report types `portfolio_review` and `thesis_tracker`.
+- This is report-only: no order generation, no trade execution, no backtest.
+- Portfolio review covers concentration, country/sector/factor exposure, thesis health, correlated risks, cash buffer, and watchlist.
+- Thesis tracker stores original thesis, key assumptions, kill criteria, evidence updates, and status: `intact`, `weakened`, `broken`, `needs_review`.
+
+**Test Cases:**
+- Portfolio review computes concentration from user-provided weights.
+- Country/sector exposure uses user input and evidence metadata.
+- Thesis tracker requires kill criteria.
+- Broken thesis cannot produce `buy` recommendation without explicit override.
+- Portfolio report does not create trades or position sizing instructions.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_portfolio_reports.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/portfolio_reports.py src/step2quant/research/templates/portfolio_review.md.j2 src/step2quant/research/templates/thesis_tracker.md.j2 src/step2quant/research/workflows.py tests/research/test_portfolio_reports.py
+git commit -m "feat(research): add portfolio review and thesis tracker reports"
+```
+
+---
+
+### Task 31: Add Excel Valuation Workbook Export
+
+**Files:**
+- Modify: `pyproject.toml`
+- Create: `src/step2quant/research/xlsx_exporter.py`
+- Modify: `src/step2quant/research/exporter.py`
+- Modify: `src/step2quant/web/api.py`
+- Test: `tests/research/test_xlsx_exporter.py`
+- Test: `tests/web/test_research_xlsx_export_api.py`
+
+**Borrowed From:**
+- `financial-services` `xlsx-author`, `dcf-model`, `comps-analysis`
+- `ai-berkshire` financial rigor tools
+
+**Behavior:**
+- Add export format `xlsx`.
+- Generate workbook tabs:
+  - `Summary`
+  - `Evidence`
+  - `Financial Metrics`
+  - `Comps`
+  - `Three Scenario`
+  - `Reverse DCF`
+  - `Audit`
+- Workbook is an appendix to the report, not a live trading model.
+
+**Test Cases:**
+- XLSX file exists and has required sheets.
+- Financial metric sheet contains source URL and retrieval date.
+- Three-scenario sheet formulas or values match valuation engine.
+- Missing valuation evidence blocks XLSX export or marks workbook warning.
+- API returns downloadable XLSX file.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_xlsx_exporter.py tests/web/test_research_xlsx_export_api.py -q
+```
+
+**Commit:**
+
+```bash
+git add pyproject.toml src/step2quant/research/xlsx_exporter.py src/step2quant/research/exporter.py src/step2quant/web/api.py tests/research/test_xlsx_exporter.py tests/web/test_research_xlsx_export_api.py
+git commit -m "feat(research): add valuation workbook export"
+```
+
+---
+
+### Task 32: Add XLS Audit And Formula QA
+
+**Files:**
+- Create: `src/step2quant/research/xlsx_audit.py`
+- Modify: `src/step2quant/research/audit.py`
+- Test: `tests/research/test_xlsx_audit.py`
+
+**Borrowed From:**
+- `financial-services` `audit-xls`
+
+**Behavior:**
+- Audit generated XLSX workbooks for:
+  - required sheets
+  - broken formulas
+  - unexpected blank required cells
+  - hardcoded numbers in formula-only sections
+  - missing source URL columns
+  - valuation totals matching report structured data
+- Audit findings are appended to `research_audits`.
+
+**Test Cases:**
+- Workbook missing `Evidence` sheet fails audit.
+- Blank required metric source URL fails audit.
+- Formula mismatch between XLSX and report valuation fails audit.
+- Hardcoded value in a formula section warns.
+- Clean workbook passes.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_xlsx_audit.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/xlsx_audit.py src/step2quant/research/audit.py tests/research/test_xlsx_audit.py
+git commit -m "feat(research): add xlsx audit checks"
+```
+
+---
+
+### Task 33: Add Data Connector Adapter Layer
+
+**Files:**
+- Create: `src/step2quant/research/connectors/__init__.py`
+- Create: `src/step2quant/research/connectors/base.py`
+- Create: `src/step2quant/research/connectors/registry.py`
+- Create: `src/step2quant/research/connectors/http_json.py`
+- Create: `src/step2quant/research/connectors/mcp_stub.py`
+- Test: `tests/research/connectors/test_registry.py`
+- Test: `tests/research/connectors/test_http_json.py`
+
+**Borrowed From:**
+- `financial-services` MCP connector architecture
+- `ai-hedge-fund` Financial Datasets style data dependency
+
+**Behavior:**
+- Add connector abstraction independent of evidence providers.
+- Support connector types:
+  - `http_json`
+  - `html_page`
+  - `manual_url`
+  - `mcp_stub`
+  - future paid providers such as FactSet/CapIQ/Daloopa/Morningstar
+- Connector credentials are config-driven and disabled by default.
+- Tests use fake connectors only.
+
+**Test Cases:**
+- Registry can register and retrieve connector by name.
+- Disabled connector is not used.
+- Connector failure becomes provider warning, not report crash.
+- MCP stub documents unsupported runtime and returns clear error.
+- No secret values appear in logs or persisted evidence.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/connectors/test_registry.py tests/research/connectors/test_http_json.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/connectors tests/research/connectors
+git commit -m "feat(research): add data connector adapter layer"
+```
+
+---
+
+### Task 34: Add Parallel Agent Orchestration
+
+**Files:**
+- Create: `src/step2quant/research/orchestrator.py`
+- Modify: `src/step2quant/research/generator.py`
+- Modify: `src/step2quant/core/models.py`
+- Create: `migrations/versions/012_research_agent_runs.py`
+- Test: `tests/research/test_orchestrator.py`
+
+**Borrowed From:**
+- `ai-berkshire` `investment-team` multi-agent flow
+- `financial-services` managed-agent/subagent orchestration pattern
+
+**Behavior:**
+- Add `research_agent_runs` table to track agent status: `pending`, `running`, `completed`, `failed`, `skipped`.
+- Orchestrator executes independent agents concurrently with bounded concurrency.
+- Synthesis agent waits for required upstream agents.
+- Audit agent runs last.
+- Supports deterministic synchronous mode for tests.
+
+**Test Cases:**
+- Independent specialist/persona agents can run concurrently.
+- Synthesis does not run before required agents complete.
+- Failed optional persona agent does not fail whole report.
+- Failed required evidence analyst fails or downgrades report according to workflow policy.
+- Agent run status persists even when one agent raises.
+
+**Verification:**
+
+```bash
+.venv/bin/pytest tests/research/test_orchestrator.py -q
+```
+
+**Commit:**
+
+```bash
+git add src/step2quant/research/orchestrator.py src/step2quant/research/generator.py src/step2quant/core/models.py migrations/versions/012_research_agent_runs.py tests/research/test_orchestrator.py
+git commit -m "feat(research): add parallel agent orchestration"
+```
 
 ---
 

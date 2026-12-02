@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from step2quant.research.workflows import validate_report_brief
 
 CardType = str
 
@@ -324,3 +326,102 @@ class EventCandidateOut(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class ResearchReportCreate(BaseModel):
+    report_type: str = Field(default="company_deep_dive", max_length=64)
+    subject_name: str = Field(min_length=1, max_length=256)
+    ticker: str | None = Field(default=None, max_length=32)
+    market: str | None = Field(default=None, max_length=32)
+    title: str | None = None
+    brief: dict = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_workflow_brief(self):
+        validate_report_brief(self.report_type, self.brief)
+        return self
+
+
+class ResearchReportGenerate(BaseModel):
+    selected_article_ids: list[UUID] = Field(default_factory=list)
+    selected_cluster_ids: list[UUID] = Field(default_factory=list)
+    selected_card_ids: list[UUID] = Field(default_factory=list)
+    selected_event_ids: list[UUID] = Field(default_factory=list)
+    user_notes: str | None = None
+
+
+class ResearchAgentOutputOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    agent_key: str
+    role: str
+    source_project: str
+    conclusion: str | None
+    score: int | None
+    confidence: str
+    content_md: str
+    structured: dict
+    created_at: datetime
+
+
+class ResearchEvidenceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    source_type: str
+    article_id: UUID | None
+    cluster_id: UUID | None
+    card_id: UUID | None
+    event_id: UUID | None
+    title: str
+    url: str | None
+    published_at: datetime | None
+    retrieved_at: datetime | None
+    claim: str
+    metric_name: str | None
+    metric_value: str | None
+    metric_unit: str | None
+    confidence: str
+
+
+class ResearchAuditOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    status: str
+    checks: dict
+    notes: str | None
+    created_at: datetime
+
+
+class ResearchExportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    format: str
+    file_path: str
+    created_at: datetime
+
+
+class ResearchReportSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    report_type: str
+    subject_name: str
+    ticker: str | None
+    market: str | None
+    title: str
+    status: str
+    recommendation: str | None
+    confidence: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ResearchReportDetail(ResearchReportSummary):
+    brief: dict
+    structured: dict
+    body_md: str | None
+    error: str | None
+    generated_at: datetime | None
+    agent_outputs: list[ResearchAgentOutputOut] = []
+    evidence_items: list[ResearchEvidenceOut] = []
+    audits: list[ResearchAuditOut] = []
+    exports: list[ResearchExportOut] = []

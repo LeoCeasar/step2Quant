@@ -1,0 +1,48 @@
+source_types:
+  - key: official_filing
+    authority_rank: 100
+    description: Official exchange, regulator, or company filing.
+  - key: investor_relations
+    authority_rank: 90
+    description: Company IR materials, earnings releases, presentations, and transcripts.
+  - key: financial_data
+    authority_rank: 80
+    description: Public financial metric, quote, multiple, or market data source.
+  - key: news_search
+    authority_rank: 55
+    description: Recent web or news search result used for current developments.
+  - key: sentiment_news
+    authority_rank: 45
+    description: News-derived tone, catalyst, controversy, and attention evidence.
+  - key: analyst_headline
+    authority_rank: 40
+    description: Analyst headline, estimate, or rating-change context.
+  - key: local_context
+    authority_rank: 20
+    description: Local step2Quant article, signal, event, or knowledge card context.
+
+providers:
+  - key: web_search
+    source_types: [news_search]
+    capabilities: [web_search]
+    enabled: true
+  - key: filings_search
+    source_types: [official_filing]
+    capabilities: [filings, web_search]
+    enabled: true
+  - key: investor_relations_search
+    source_types: [investor_relations]
+    capabilities: [investor_relations, web_search]
+    enabled: true
+  - key: public_financial_data
+    source_types: [financial_data]
+    capabilities: [financial_data]
+    enabled: true
+  - key: sentiment_news_search
+    source_types: [sentiment_news, analyst_headline]
+    capabilities: [sentiment, web_search]
+    enabled: true
+  - key: local_step2quant_context
+    source_types: [local_context]
+    capabilities: [local_context]
+    enabled: false

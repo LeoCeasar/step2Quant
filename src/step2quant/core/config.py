@@ -48,6 +48,9 @@ class AISettings(BaseModel):
     min_heuristic_score: int = 5
     batch_mode: bool = True
     max_articles_per_run: int = 50
+    # Per-request read timeout (seconds). Research agents send large reasoning
+    # prompts that can take minutes; the old 60s default timed every agent out.
+    timeout: float = 300.0
 
 
 class Settings(BaseSettings):
@@ -76,12 +79,19 @@ class Settings(BaseSettings):
     # Proxy for outbound HTTP/HTTPS fetches (e.g. http://127.0.0.1:7890 for Clash)
     https_proxy: str = ""
     openai_api_key: str = ""
+    # Research evidence: Tavily web-search API key (enables external web search /
+    # filings / IR providers when set). Empty = web search disabled.
+    tavily_api_key: str = ""
+    # Research evidence: Financial Modeling Prep API key (enables external financial
+    # metrics provider when set, requires the report to have a ticker). Empty = off.
+    fmp_api_key: str = ""
     ai_base_url: str = ""
     ai_api_style: str = ""
     ai_enabled: bool | None = None
     ai_model: str = ""
     ai_min_heuristic_score: int | None = None
     ai_max_articles_per_run: int | None = None
+    ai_timeout: float | None = None
 
     collector: CollectorSettings = CollectorSettings()
     notifier: NotifierSettings = NotifierSettings()
@@ -117,6 +127,8 @@ def load_settings(yaml_path: Path = Path("config/settings.yaml")) -> Settings:
         settings.ai.min_heuristic_score = settings.ai_min_heuristic_score
     if settings.ai_max_articles_per_run is not None:
         settings.ai.max_articles_per_run = settings.ai_max_articles_per_run
+    if settings.ai_timeout is not None:
+        settings.ai.timeout = settings.ai_timeout
     # Build EmailSettings from env only when the minimum required fields are present.
     if settings.smtp_host and settings.smtp_from and settings.smtp_to:
         settings.email = EmailSettings(

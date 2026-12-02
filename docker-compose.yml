@@ -64,8 +64,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Optional OpenAI-compatible, Tavily, and FMP settings for report generation.
+    # The environment block supplies the in-network DB and SMTP settings.
+    env_file:
+      - path: config/secrets.env
+        required: false
     environment:
-      <<: *common_env
+      STEP2QUANT_DB_URL: postgresql+psycopg://step2quant:step2quant_dev@postgres:5432/step2quant
+      STEP2QUANT_SMTP_HOST: mailpit
+      STEP2QUANT_SMTP_PORT: "1025"
+      STEP2QUANT_SMTP_FROM: step2quant-bot@local
+      STEP2QUANT_SMTP_TO: rrong0816@gmail.com
       STEP2QUANT_WEB_HOST: 0.0.0.0
       STEP2QUANT_WEB_PORT: "8000"
     ports:

@@ -2,12 +2,43 @@ import json
 import subprocess
 from pathlib import Path
 
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from step2quant.core.models import Base
+from step2quant.knowledge import repository as repo
+from step2quant.knowledge import service
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_kdcard_context_outputs_compact_json():
+def _db_url(postgresql) -> str:
+    return (
+        f"postgresql+psycopg://{postgresql.info.user}:@"
+        f"{postgresql.info.host}:{postgresql.info.port}/{postgresql.info.dbname}"
+    )
+
+
+def test_kdcard_context_outputs_compact_json(postgresql):
+    db_url = _db_url(postgresql)
+    engine = create_engine(db_url)
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        service.seed_default_card_types(session)
+        repo.create_domain(
+            session, slug="quant-strategy", name="量化策略", description=None, sort_order=0
+        )
+        session.commit()
+
     result = subprocess.run(
-        ["uv", "run", "python", "skills/add-kdcard/scripts/kdcard_context.py"],
+        [
+            "uv",
+            "run",
+            "python",
+            "skills/add-kdcard/scripts/kdcard_context.py",
+            "--db-url",
+            db_url,
+        ],
         cwd=ROOT,
         text=True,
         capture_output=True,

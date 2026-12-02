@@ -189,7 +189,9 @@ def fetch_source_items(
     """
     try:
         return list(
-            dispatch_fetch_for_source(http, browser, adapter, state, prefers_browser=prefers_browser)
+            dispatch_fetch_for_source(
+                http, browser, adapter, state, prefers_browser=prefers_browser
+            )
         )
     except NeedsBrowser:
         return list(

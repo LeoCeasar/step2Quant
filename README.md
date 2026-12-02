@@ -136,8 +136,10 @@ docker compose up --build        # → http://localhost:8000  (all pages/feature
 docker compose down              # stop (add -v to also drop the pg volume)
 ```
 
-No `config/secrets.env` is needed — `STEP2QUANT_DB_URL` and SMTP point at the
-`postgres`/`mailpit` services via compose env. For infra-only dev deps (host-run backend/frontend), start just those services:
+The web service uses Docker Compose 2.24 or later. It uses the container-network
+Postgres and Mailpit settings and loads research API settings from
+`config/secrets.env` when that optional file exists. For host-run backend/frontend
+development, you can start just Postgres and Mailpit:
 `docker compose up -d postgres mailpit`.
 
 **Pipeline jobs** (`collector`/`signals`/`notifier`) live behind the `pipeline` profile, so they

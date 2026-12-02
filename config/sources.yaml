@@ -22,7 +22,7 @@
   name: Yahoo Finance Top Stories
   adapter: rss
   url: https://finance.yahoo.com/news/rssindex
-  enabled: true
+  enabled: false        # Legacy feed returns HTTP 404.
 
 - slug: seeking_alpha_editors_picks
   name: Seeking Alpha Editors' Picks
@@ -168,8 +168,13 @@
 
 - slug: treasury_press_releases
   name: U.S. Treasury Press Releases
-  adapter: rss
-  url: https://home.treasury.gov/news/press-releases/rss
+  adapter: html_list
+  url: https://home.treasury.gov/news/press-releases
+  params:
+    item_selector: ".featured-stories .content--2col__body > div"
+    title_selector: "h3.featured-stories__headline a"
+    link_selector: "h3.featured-stories__headline a@href"
+    date_selector: "time@datetime"
   enabled: true
   source_type: official
   region: US
@@ -179,10 +184,49 @@
   priority: 90
   poll_interval_minutes: 60
 
+- slug: ecb_press
+  name: European Central Bank Press Releases
+  adapter: rss
+  url: https://www.ecb.europa.eu/rss/press.html
+  enabled: true
+  source_type: official
+  region: EU
+  asset_scope: [macro, rates, fx]
+  reliability_weight: 10
+  legal_mode: metadata
+  priority: 95
+  poll_interval_minutes: 60
+
+- slug: bis_media_releases
+  name: Bank for International Settlements Media Releases
+  adapter: rss
+  url: https://www.bis.org/doclist/all_pressrels.rss
+  enabled: true
+  source_type: official
+  region: global
+  asset_scope: [macro, rates, regulation]
+  reliability_weight: 10
+  legal_mode: metadata
+  priority: 85
+  poll_interval_minutes: 60
+
 - slug: hkex_news_releases
   name: HKEX News Releases
   adapter: rss
   url: https://www.hkex.com.hk/Services/RSS-Feeds/News-Releases?sc_lang=en
+  enabled: true
+  source_type: official
+  region: HK
+  asset_scope: [hk_equity, regulation]
+  reliability_weight: 9
+  legal_mode: metadata
+  priority: 85
+  poll_interval_minutes: 60
+
+- slug: hkex_regulatory_announcements
+  name: HKEX Regulatory Announcements
+  adapter: rss
+  url: https://www.hkex.com.hk/Services/RSS-Feeds/regulatory-announcements?sc_lang=en
   enabled: true
   source_type: official
   region: HK
@@ -238,7 +282,7 @@
   name: MarketWatch Top Stories
   adapter: rss
   url: https://feeds.content.dowjones.io/public/rss/mw_topstories
-  enabled: true
+  enabled: false        # Endpoint returned no parseable RSS.
   source_type: market_news
   region: US
   asset_scope: [us_equity, macro]

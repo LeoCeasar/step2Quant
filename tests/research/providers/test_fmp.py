@@ -1,4 +1,5 @@
 import httpx
+import pytest
 
 from step2quant.research.providers.fmp import FMPMetricClient
 
@@ -38,7 +39,7 @@ def test_fetch_metrics_maps_quote_fields_to_records():
     )
 
     assert "symbol=0700.HK" in captured["url"]
-    assert "apikey=fmp-test" in captured["url"]
+    assert "apikey=" not in captured["url"]
     by_name = {r.metric_name: r for r in records}
     assert by_name["price"].metric_value == "420.5"
     assert by_name["eps"].metric_value == "19.0"
@@ -126,7 +127,7 @@ def test_fetch_ohlcv_maps_historical_eod_rows_to_oldest_first_limit():
 
     assert "/historical-price-eod/full" in captured["url"]
     assert "symbol=0700.HK" in captured["url"]
-    assert "apikey=fmp-test" in captured["url"]
+    assert "apikey=" not in captured["url"]
     assert [row["date"] for row in rows] == ["2026-01-02", "2026-01-03"]
     assert rows[0]["close"] == "102.5"
 
@@ -138,3 +139,21 @@ def test_fetch_ohlcv_without_ticker_returns_empty():
     assert _client(handler).fetch_ohlcv(
         subject_name="Tencent", ticker=None, market="HK"
     ) == []
+
+
+@pytest.mark.parametrize("method", ["fetch_metrics", "fetch_ohlcv"])
+def test_failed_request_keeps_api_key_out_of_urls_and_errors(method):
+    captured = {}
+
+    def handler(request):
+        captured["request"] = request
+        return httpx.Response(429)
+
+    with pytest.raises(httpx.HTTPStatusError) as error:
+        fetch = getattr(_client(handler), method)
+        fetch(subject_name="Apple", ticker="AAPL", market="US")
+
+    request = captured["request"]
+    assert "apikey" not in request.url.params
+    assert request.headers["apikey"] == "fmp-test"
+    assert "fmp-test" not in str(error.value)

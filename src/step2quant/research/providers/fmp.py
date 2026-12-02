@@ -64,7 +64,8 @@ class FMPMetricClient:
         symbol = self._symbol(ticker, market)
         response = self._client.get(
             f"{self.base_url}/quote",
-            params={"symbol": symbol, "apikey": self.api_key},
+            params={"symbol": symbol},
+            headers={"apikey": self.api_key},
         )
         response.raise_for_status()
         data = response.json()
@@ -110,7 +111,8 @@ class FMPMetricClient:
         symbol = self._symbol(ticker, market)
         response = self._client.get(
             f"{self.base_url}/historical-price-eod/full",
-            params={"symbol": symbol, "apikey": self.api_key},
+            params={"symbol": symbol},
+            headers={"apikey": self.api_key},
         )
         response.raise_for_status()
         data = response.json()
